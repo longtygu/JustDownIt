@@ -326,6 +326,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private string _editPostRuleName = string.Empty;
 
     [ObservableProperty]
+    private string _editPostRuleDomains = string.Empty;
+
+    [ObservableProperty]
     private string _editPostRuleExtensions = ".mkv, .webm";
 
     [ObservableProperty]
@@ -737,6 +740,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     Id = r.Id,
                     Name = r.Name,
                     IsEnabled = r.IsEnabled,
+                    DomainPattern = r.DomainPattern,
                     SourceExtensions = r.SourceExtensions,
                     ActionType = r.ActionType,
                     TargetFormat = r.TargetFormat,
@@ -1064,7 +1068,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CustomProgressColorHex = string.Empty;
             CardCornerRadius = preset.CardCornerRadius;
             ButtonCornerRadius = preset.ButtonCornerRadius;
-            if (string.Equals(preset.RecommendedBackdrop, "Acrylic", StringComparison.OrdinalIgnoreCase))
+            if (preset.ChromeStyle == OsChromeStyle.AppleLiquidGlass)
+            {
+                SelectedBackdrop = "Acrylic";
+                BackdropBlurStrength = 75;
+                WindowTransparencyPercent = 22;
+                WindowTransparencyInput = "22";
+                WindowOpacity = 0.78;
+                CardTransparencyPercent = 24;
+                CardOpacity = 0.76;
+                CardTintStrength = 0.10;
+            }
+            else if (string.Equals(preset.RecommendedBackdrop, "Acrylic", StringComparison.OrdinalIgnoreCase))
             {
                 SelectedBackdrop = "Acrylic";
                 if (WindowTransparencyPercent == 0)
@@ -1080,6 +1095,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 WindowTransparencyPercent = 0;
                 WindowTransparencyInput = "0";
                 WindowOpacity = 1.0;
+                CardTransparencyPercent = 0;
+                CardOpacity = 1.0;
             }
         }
         finally
@@ -1417,6 +1434,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 Id = string.IsNullOrWhiteSpace(r.Id) ? "pp-" + Guid.NewGuid().ToString("N")[..8] : r.Id,
                 Name = r.Name.Trim(),
                 IsEnabled = r.IsEnabled,
+                DomainPattern = r.DomainPattern?.Trim() ?? string.Empty,
                 SourceExtensions = string.IsNullOrWhiteSpace(r.SourceExtensions) ? "*" : r.SourceExtensions.Trim(),
                 ActionType = r.ActionType,
                 TargetFormat = r.TargetFormat.Trim(),
@@ -2199,6 +2217,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         EditPostRuleId = value.Id;
         EditPostRuleName = value.Name;
+        EditPostRuleDomains = value.DomainPattern;
         EditPostRuleExtensions = value.SourceExtensions;
         EditPostRuleAction = value.ActionType;
         EditPostRuleTargetFormat = string.IsNullOrWhiteSpace(value.TargetFormat) ? "mp4" : value.TargetFormat;
@@ -2214,6 +2233,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectedCustomPostRule = null;
         EditPostRuleId = string.Empty;
         EditPostRuleName = string.Empty;
+        EditPostRuleDomains = string.Empty;
         EditPostRuleExtensions = ".mkv, .webm";
         EditPostRuleAction = PostProcessActionType.ConvertMedia;
         EditPostRuleTargetFormat = "mp4";
@@ -2230,8 +2250,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectedCustomPostRule = null;
         EditPostRuleId = string.Empty;
         EditPostRuleEnabled = true;
+        EditPostRuleDomains = string.Empty;
         switch (presetKey)
         {
+            case "soundcloud2mp3":
+                EditPostRuleName = "SoundCloud / Spotify MP4 → MP3 (Lưu đè)";
+                EditPostRuleDomains = "soundcloud.com, spotify.com";
+                EditPostRuleExtensions = ".mp4, .m4a, .opus";
+                EditPostRuleAction = PostProcessActionType.ConvertMedia;
+                EditPostRuleTargetFormat = "mp3";
+                EditPostRuleOverwriteOriginal = true;
+                EditPostRuleTargetDir = string.Empty;
+                EditPostRuleCommand = string.Empty;
+                break;
             case "mkv2mp4":
                 EditPostRuleName = "MKV / WebM → MP4 (Lưu đè)";
                 EditPostRuleExtensions = ".mkv, .webm, .mov";
@@ -2300,6 +2331,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             Id = string.IsNullOrWhiteSpace(EditPostRuleId) ? "pp-" + Guid.NewGuid().ToString("N")[..8] : EditPostRuleId,
             Name = name,
             IsEnabled = EditPostRuleEnabled,
+            DomainPattern = EditPostRuleDomains?.Trim() ?? string.Empty,
             SourceExtensions = exts,
             ActionType = EditPostRuleAction,
             TargetFormat = string.IsNullOrWhiteSpace(EditPostRuleTargetFormat) ? "mp4" : EditPostRuleTargetFormat.Trim(),
@@ -2352,6 +2384,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             Id = target.Id,
             Name = target.Name,
             IsEnabled = !target.IsEnabled,
+            DomainPattern = target.DomainPattern,
             SourceExtensions = target.SourceExtensions,
             ActionType = target.ActionType,
             TargetFormat = target.TargetFormat,

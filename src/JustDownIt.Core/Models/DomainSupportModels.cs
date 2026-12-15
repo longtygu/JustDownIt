@@ -53,6 +53,7 @@ public sealed class CustomPostProcessRule
     public string Id { get; set; } = "pp-" + Guid.NewGuid().ToString("N")[..8];
     public string Name { get; set; } = string.Empty;
     public bool IsEnabled { get; set; } = true;
+    public string DomainPattern { get; set; } = string.Empty;
     public string SourceExtensions { get; set; } = "*";
     public PostProcessActionType ActionType { get; set; } = PostProcessActionType.ConvertMedia;
     public string TargetFormat { get; set; } = "mp4";
@@ -60,18 +61,31 @@ public sealed class CustomPostProcessRule
     public string TargetDirectory { get; set; } = string.Empty;
     public string CommandTemplate { get; set; } = string.Empty;
 
-    public string SummaryText => ActionType switch
+    public bool HasDomainFilter =>
+        !string.IsNullOrWhiteSpace(DomainPattern) &&
+        !string.Equals(DomainPattern.Trim(), "*", StringComparison.Ordinal);
+
+    public string DomainBadgeText => HasDomainFilter ? DomainPattern.Trim() : string.Empty;
+
+    public string SummaryText
     {
-        PostProcessActionType.ConvertMedia =>
-            $"{SourceExtensions} → .{TargetFormat.TrimStart('.')} ({(OverwriteOriginal ? "Lưu đè" : "Bản sao")})",
-        PostProcessActionType.MoveToDirectory =>
-            $"{SourceExtensions} → Di chuyển tới: {TargetDirectory}",
-        PostProcessActionType.ExtractArchive =>
-            $"{SourceExtensions} → Giải nén tới: {(string.IsNullOrWhiteSpace(TargetDirectory) ? "Thư mục cùng cấp" : TargetDirectory)}",
-        PostProcessActionType.RunCommand =>
-            $"{SourceExtensions} → Lệnh: {CommandTemplate}",
-        _ => SourceExtensions
-    };
+        get
+        {
+            var domainPrefix = HasDomainFilter ? $"[{DomainPattern.Trim()}] " : string.Empty;
+            return ActionType switch
+            {
+                PostProcessActionType.ConvertMedia =>
+                    $"{domainPrefix}{SourceExtensions} → .{TargetFormat.TrimStart('.')} ({(OverwriteOriginal ? "Lưu đè" : "Bản sao")})",
+                PostProcessActionType.MoveToDirectory =>
+                    $"{domainPrefix}{SourceExtensions} → Di chuyển tới: {TargetDirectory}",
+                PostProcessActionType.ExtractArchive =>
+                    $"{domainPrefix}{SourceExtensions} → Giải nén tới: {(string.IsNullOrWhiteSpace(TargetDirectory) ? "Thư mục cùng cấp" : TargetDirectory)}",
+                PostProcessActionType.RunCommand =>
+                    $"{domainPrefix}{SourceExtensions} → Lệnh: {CommandTemplate}",
+                _ => $"{domainPrefix}{SourceExtensions}"
+            };
+        }
+    }
 }
 
 public sealed class SiteRule

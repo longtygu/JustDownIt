@@ -60,14 +60,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasCheckedDownloads => CheckedDownloadCount > 0;
     public string SelectionModeSummary => $"{CheckedDownloadCount} / {FilteredDownloads.Count}";
 
-    public bool IsAllFilteredChecked
+    public bool? IsAllFilteredChecked
     {
-        get => FilteredDownloads.Count > 0 && FilteredDownloads.All(static r => r.IsChecked);
+        get
+        {
+            if (FilteredDownloads.Count == 0)
+            {
+                return false;
+            }
+
+            var checkedCount = FilteredDownloads.Count(static r => r.IsChecked);
+            if (checkedCount == 0)
+            {
+                return false;
+            }
+
+            return checkedCount == FilteredDownloads.Count ? true : null;
+        }
         set
         {
+            var check = value == true;
             foreach (var row in FilteredDownloads)
             {
-                row.IsChecked = value;
+                row.IsChecked = check;
             }
 
             NotifyRowCheckedChanged();
@@ -1577,6 +1592,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _navigator.ShowMediaDownloadDialog();
         _ = LoadAsync();
+    }
+
+    [RelayCommand]
+    private void OpenMediaConverter()
+    {
+        _navigator.ShowMediaConverterWindow();
+    }
+
+    [RelayCommand]
+    private void ConvertSelectedFiles()
+    {
+        var targets = GetActionTargetRows();
+        var paths = targets
+            .Select(static r => r.FinalPath)
+            .Where(static p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _navigator.ShowMediaConverterWindow(paths.Count > 0 ? paths : null);
     }
 
     [RelayCommand]

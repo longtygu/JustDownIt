@@ -155,6 +155,12 @@ public sealed class PostProcessor : IPostProcessor
                 }
 
                 var currentExt = Path.GetExtension(currentPath);
+                if (!MatchesDomainPattern(item.OriginalUrl, rule.DomainPattern) &&
+                    !MatchesDomainPattern(item.Url, rule.DomainPattern))
+                {
+                    continue;
+                }
+
                 if (!MatchesSourceExtensions(currentExt, rule.SourceExtensions))
                 {
                     continue;
@@ -347,6 +353,71 @@ public sealed class PostProcessor : IPostProcessor
         }
 
         return sb.ToString();
+    }
+
+    internal static bool MatchesDomainPattern(string? sourceUrl, string? domainPattern)
+    {
+        if (string.IsNullOrWhiteSpace(domainPattern))
+        {
+            return true;
+        }
+
+        var trimmed = domainPattern.Trim();
+        if (trimmed is "*" or "*.*" or "all")
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(sourceUrl) || !Uri.TryCreate(sourceUrl.Trim(), UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var host = uri.Host.Trim().ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal) && host.Length > 4)
+        {
+            host = host[4..];
+        }
+
+        var tokens = trimmed.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var rawToken in tokens)
+        {
+            if (rawToken is "*" or "*.*")
+            {
+                return true;
+            }
+
+            var token = rawToken.Trim().ToLowerInvariant();
+            if (Uri.TryCreate(token, UriKind.Absolute, out var tokenUri) && !string.IsNullOrWhiteSpace(tokenUri.Host))
+            {
+                token = tokenUri.Host.ToLowerInvariant();
+            }
+
+            var isWildcard = token.StartsWith("*.", StringComparison.Ordinal);
+            if (isWildcard)
+            {
+                token = token[2..];
+            }
+
+            token = token.TrimStart('.').TrimEnd('/');
+            if (token.StartsWith("www.", StringComparison.Ordinal) && token.Length > 4)
+            {
+                token = token[4..];
+            }
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                continue;
+            }
+
+            if (string.Equals(host, token, StringComparison.OrdinalIgnoreCase) ||
+                host.EndsWith("." + token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static bool MatchesSourceExtensions(string fileExtension, string? sourceExtensions)

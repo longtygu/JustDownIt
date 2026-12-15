@@ -225,7 +225,7 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     }
 
     public ObservableCollection<MediaFormatRowViewModel> Formats { get; } = [];
-    public IReadOnlyList<string> AudioExtractOptions { get; } = ["None", "mp3", "flac", "m4a"];
+    public IReadOnlyList<string> AudioExtractOptions { get; } = ["None", "mp3", "m4a", "flac", "opus", "ogg", "wav"];
 
     public bool HasMediaThumbnail => !string.IsNullOrWhiteSpace(MediaThumbnailUrl);
     public bool ShowProgressBar => IsBusy || IsDownloading || IsInstallingTools;
@@ -296,9 +296,15 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
         _browserUserAgent = args.UserAgent;
         _preferredPreset = args.FormatPreset?.Trim().ToLowerInvariant();
 
-        if (_preferredPreset is "mp3" or "m4a" or "flac")
+        if (_preferredPreset is "mp3" or "m4a" or "flac" or "opus" or "ogg" or "wav")
         {
             SelectedAudioExtract = _preferredPreset;
+        }
+        else if ((string.Equals(args.StreamType, "audio", StringComparison.OrdinalIgnoreCase) ||
+                  YtDlpMediaEngine.IsAudioPlatformOrFileUrl(args.Url)) &&
+                 _preferredPreset is not ("1080p" or "720p"))
+        {
+            SelectedAudioExtract = "mp3";
         }
 
         RefreshToolAvailability();
@@ -471,6 +477,15 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
             }
 
             SelectedFormat = PickInitialFormat(Formats, _preferredPreset);
+            var isAudioOnlyMedia = (Formats.Count > 0 && Formats.All(static f => f.IsAudioOnly)) ||
+                                   YtDlpMediaEngine.IsAudioPlatformOrFileUrl(Url);
+            if (isAudioOnlyMedia &&
+                string.Equals(SelectedAudioExtract, "None", StringComparison.OrdinalIgnoreCase) &&
+                !IsFfmpegMissing)
+            {
+                SelectedAudioExtract = "mp3";
+            }
+
             StatusMessage = Formats.Count > 0
                 ? $"Đã tìm thấy {Formats.Count} định dạng."
                 : "Sẵn sàng tải (chế độ tự động chọn chất lượng tốt nhất).";
@@ -506,6 +521,17 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
         if (preset == "720p")
         {
             return formats.FirstOrDefault(static f => f.Option.Height is > 0 and <= 720) ?? formats[0];
+        }
+
+        // For audio-only tracks (e.g. SoundCloud), prefer native audio containers (mp3/m4a/flac/opus) over mp4 HLS wrappers.
+        if (formats.All(static f => f.IsAudioOnly))
+        {
+            return formats.FirstOrDefault(static f =>
+                       f.Extension.Equals("mp3", StringComparison.OrdinalIgnoreCase) ||
+                       f.Extension.Equals("flac", StringComparison.OrdinalIgnoreCase) ||
+                       f.Extension.Equals("m4a", StringComparison.OrdinalIgnoreCase) ||
+                       f.Extension.Equals("opus", StringComparison.OrdinalIgnoreCase))
+                   ?? formats[0];
         }
 
         return formats[0];
@@ -613,9 +639,12 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
         try
         {
+            var isAudioOnlySelection = SelectedFormat?.IsAudioOnly == true ||
+                                       (Formats.Count > 0 && Formats.All(static f => f.IsAudioOnly)) ||
+                                       YtDlpMediaEngine.IsAudioPlatformOrFileUrl(Url);
             var effectiveFormatId = audioFmt is null
                 ? (SelectedFormat?.FormatId ?? (_preferredPreset is "best" or "1080p" or "720p" ? _preferredPreset : null))
-                : null;
+                : (SelectedFormat?.IsAudioOnly == true ? SelectedFormat.FormatId : null);
 
             var effectiveUrl = !string.IsNullOrWhiteSpace(_resolvedStreamUrl)
                 ? _resolvedStreamUrl
@@ -639,7 +668,8 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
                     Cookies: _resolvedStreamUrl is null ? _browserCookies : null,
                     Referer: effectiveReferer,
                     UserAgent: _browserUserAgent,
-                    SuggestedTitle: suggestedTitle),
+                    SuggestedTitle: suggestedTitle,
+                    IsAudioOnly: isAudioOnlySelection),
                 progress,
                 ct);
 

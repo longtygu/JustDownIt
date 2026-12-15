@@ -74,6 +74,7 @@ public partial class ThemePreviewCard : UserControl
         {
             OsChromeStyle.Win98Classic => new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80)),
             OsChromeStyle.Win10Fluent or OsChromeStyle.KaliXfce => accent,
+            OsChromeStyle.AppleLiquidGlass => new SolidColorBrush(Color.FromArgb(snap.IsDark ? (byte)0x55 : (byte)0xCC, 0xFF, 0xFF, 0xFF)),
             _ => border
         };
         MiniWindowFrame.BorderThickness = p.HasClassicBevel ? new Thickness(2) : new Thickness(1);
@@ -100,6 +101,7 @@ public partial class ThemePreviewCard : UserControl
         {
             case OsChromeStyle.MacOsAqua:
             case OsChromeStyle.MacOsGraphite:
+            case OsChromeStyle.AppleLiquidGlass:
                 MiniMacDots.Visibility = Visibility.Visible;
                 MiniTitleCluster.HorizontalAlignment = HorizontalAlignment.Center;
                 if (p.ChromeStyle == OsChromeStyle.MacOsGraphite)

@@ -104,9 +104,16 @@
                             PlaceholderText="{loc:Loc Main_SearchPlaceholder}"
                             Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" />
 
-                <!-- Far Right: Queue - Rules - Settings -->
+                <!-- Far Right: Convert - Queue - Rules - Settings -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Style="{StaticResource ToolbarDividerStyle}" Margin="0,2,10,2" />
+
+                    <ui:Button Command="{Binding OpenMediaConverterCommand}" Margin="0,0,6,0" ToolTip="Chuyển đổi định dạng Video / Âm thanh (FFmpeg)">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowSwap24" FontSize="14" Foreground="#C084FC" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Loc Nav_Convert}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
 
                     <ui:Button Command="{Binding OpenQueueManagerCommand}" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
@@ -347,14 +354,20 @@
                         Background="{DynamicResource App.ToolbarBg}"
                         BorderBrush="{DynamicResource App.DividerBrush}"
                         BorderThickness="0,0,0,1">
-                    <DockPanel>
-                        <!-- Left: Single / Bulk Mode Switcher -->
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Single / Bulk Mode Switcher + Bulk Select Controls -->
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Background="{DynamicResource App.CardInnerBg}"
                                     BorderBrush="{DynamicResource App.CardBorder}"
                                     BorderThickness="1"
                                     CornerRadius="7"
-                                    Padding="2">
+                                    Padding="2"
+                                    VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton GroupName="MainSelectionMode"
                                                  IsChecked="{Binding IsSingleSelectionMode, Mode=OneWay}"
@@ -419,36 +432,44 @@
                                         Visibility="{Binding IsBulkSelectionMode, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <Border Background="{DynamicResource App.AccentSubtleBrush}"
                                         CornerRadius="10"
-                                        Padding="8,2"
+                                        Padding="8,2.5"
                                         Margin="0,0,8,0"
                                         VerticalAlignment="Center">
                                     <TextBlock FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource App.AccentVividBrush}">
                                         <Run Text="{loc:Loc Main_BulkSelectedLabel}" /><Run Text=" " /><Run Text="{Binding SelectionModeSummary, Mode=OneWay}" />
                                     </TextBlock>
                                 </Border>
-                                <ui:Button Content="{loc:Loc Main_SelectAllBtn}"
-                                           Command="{Binding SelectAllVisibleCommand}"
+                                <ui:Button Command="{Binding SelectAllVisibleCommand}"
                                            Padding="8,3"
                                            FontSize="11.5"
-                                           Margin="0,0,6,0" />
-                                <ui:Button Content="{loc:Loc Main_ClearSelectionBtn}"
-                                           Command="{Binding ClearSelectionCommand}"
+                                           Margin="0,0,6,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="SelectAllOn24" FontSize="12" Margin="0,0,4,0" />
+                                        <TextBlock Text="{loc:Loc Main_SelectAllBtn}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Command="{Binding ClearSelectionCommand}"
                                            Padding="8,3"
-                                           FontSize="11.5" />
+                                           FontSize="11.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="SelectAllOff24" FontSize="12" Margin="0,0,4,0" />
+                                        <TextBlock Text="{loc:Loc Main_ClearSelectionBtn}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </ui:Button>
                             </StackPanel>
-                        </StackPanel>
+                        </WrapPanel>
 
-                        <!-- Right: Contextual Bulk Actions (Start / Pause / Remove / Delete w/ File) -->
-                        <StackPanel DockPanel.Dock="Right"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding HasCheckedDownloads, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <!-- Right: Contextual Bulk Actions (Start / Pause / Convert / Remove / Delete w/ File) -->
+                        <WrapPanel Grid.Column="1"
+                                   Orientation="Horizontal"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding HasCheckedDownloads, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Button Style="{StaticResource ActionGreenButtonStyle}"
                                     Command="{Binding StartSelectedCommand}"
                                     Padding="9,3.5"
                                     FontSize="11.5"
-                                    Margin="0,0,6,0">
+                                    Margin="6,2,0,2">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Play24" FontSize="12" Foreground="White" Margin="0,0,4,0" />
                                     <TextBlock Text="{loc:Loc Nav_Start}" Foreground="White" VerticalAlignment="Center" />
@@ -458,16 +479,25 @@
                                     Command="{Binding PauseSelectedCommand}"
                                     Padding="9,3.5"
                                     FontSize="11.5"
-                                    Margin="0,0,6,0">
+                                    Margin="6,2,0,2">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Pause24" FontSize="12" Foreground="White" Margin="0,0,4,0" />
                                     <TextBlock Text="{loc:Loc Nav_Pause}" Foreground="White" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
+                            <ui:Button Command="{Binding ConvertSelectedFilesCommand}"
+                                       Padding="9,3.5"
+                                       FontSize="11.5"
+                                       Margin="6,2,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ArrowSwap24" FontSize="12" Foreground="#C084FC" Margin="0,0,4,0" />
+                                    <TextBlock Text="{loc:Loc Nav_Convert}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ui:Button>
                             <ui:Button Command="{Binding RemoveSelectedCommand}"
                                        Padding="9,3.5"
                                        FontSize="11.5"
-                                       Margin="0,0,6,0">
+                                       Margin="6,2,0,2">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Dismiss24" FontSize="12" Margin="0,0,4,0" />
                                     <TextBlock Text="{loc:Loc Main_BulkRemoveBtn}" VerticalAlignment="Center" />
@@ -476,14 +506,15 @@
                             <Button Style="{StaticResource ActionRedButtonStyle}"
                                     Command="{Binding DeleteSelectedWithFileCommand}"
                                     Padding="9,3.5"
-                                    FontSize="11.5">
+                                    FontSize="11.5"
+                                    Margin="6,2,0,2">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Delete24" FontSize="12" Foreground="White" Margin="0,0,4,0" />
                                     <TextBlock Text="{loc:Loc Main_BulkDeleteFileBtn}" Foreground="White" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
-                    </DockPanel>
+                        </WrapPanel>
+                    </Grid>
                 </Border>
 
                 <Grid Grid.Row="1">
@@ -694,33 +725,86 @@
                         </DataGrid.RowDetailsTemplate>
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="{loc:Loc Ctx_StartResume}" Command="{Binding PlacementTarget.DataContext.StartSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="{loc:Loc Ctx_Pause}" Command="{Binding PlacementTarget.DataContext.PauseSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="{loc:Loc Ctx_RefreshAddress}" Command="{Binding PlacementTarget.DataContext.RefreshSelectedAddressCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="{loc:Loc Ctx_TorrentFiles}" Command="{Binding PlacementTarget.DataContext.EditSelectedTorrentFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="Xem trước HTTP (tải tuần tự)" Command="{Binding PlacementTarget.DataContext.PreviewSelectedHttpVideoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="{loc:Loc Ctx_StartResume}" Command="{Binding PlacementTarget.DataContext.StartSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Play24" Foreground="#22C55E" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_Pause}" Command="{Binding PlacementTarget.DataContext.PauseSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Pause24" Foreground="#F59E0B" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_RefreshAddress}" Command="{Binding PlacementTarget.DataContext.RefreshSelectedAddressCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="ArrowSync24" Foreground="#38BDF8" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_TorrentFiles}" Command="{Binding PlacementTarget.DataContext.EditSelectedTorrentFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="AppsListDetail24" Foreground="#A78BFA" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Xem trước HTTP (tải tuần tự)" Command="{Binding PlacementTarget.DataContext.PreviewSelectedHttpVideoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="VideoClip24" Foreground="#06B6D4" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_ConvertMedia}" Command="{Binding PlacementTarget.DataContext.ConvertSelectedFilesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="ArrowSwap24" Foreground="#C084FC" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
                                 <Separator />
-                                <MenuItem Header="{loc:Loc Ctx_OpenFile}" Command="{Binding PlacementTarget.DataContext.OpenSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="{loc:Loc Ctx_OpenFolder}" Command="{Binding PlacementTarget.DataContext.OpenSelectedFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="{loc:Loc Ctx_TaskDetails}" Command="{Binding PlacementTarget.DataContext.OpenTaskDetailsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="{loc:Loc Ctx_OpenFile}" Command="{Binding PlacementTarget.DataContext.OpenSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Open24" Foreground="#60A5FA" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_OpenFolder}" Command="{Binding PlacementTarget.DataContext.OpenSelectedFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="FolderOpen24" Foreground="#FBBF24" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_CopyUrl}" Command="{Binding PlacementTarget.DataContext.CopySelectedUrlCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Copy24" Foreground="#94A3B8" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_TaskDetails}" Command="{Binding PlacementTarget.DataContext.OpenTaskDetailsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Info24" Foreground="#38BDF8" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
                                 <Separator />
-                                <MenuItem Header="{loc:Loc Ctx_RemoveList}" Command="{Binding PlacementTarget.DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <MenuItem Header="{loc:Loc Ctx_DeleteWithFile}" Command="{Binding PlacementTarget.DataContext.DeleteSelectedWithFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="{loc:Loc Ctx_RemoveList}" Command="{Binding PlacementTarget.DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="DismissCircle24" Foreground="#94A3B8" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Ctx_DeleteWithFile}" Foreground="#F87171" Command="{Binding PlacementTarget.DataContext.DeleteSelectedWithFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Delete24" Foreground="#EF4444" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
 
                         <DataGrid.Columns>
-                            <!-- Bulk Selection CheckBox Column (visible in Bulk Selection Mode) -->
-                            <DataGridTemplateColumn x:Name="BulkCheckColumn" Width="40" CanUserResize="False" Visibility="Collapsed">
+                            <!-- Bulk Selection Theme-Matched CheckBox Column (visible in Bulk Selection Mode) -->
+                            <DataGridTemplateColumn x:Name="BulkCheckColumn" Width="46" CanUserResize="False" Visibility="Collapsed">
                                 <DataGridTemplateColumn.Header>
-                                    <CheckBox IsChecked="{Binding DataContext.IsAllFilteredChecked, ElementName=MainRoot, Mode=TwoWay}"
+                                    <CheckBox Style="{StaticResource ThemedCheckBoxStyle}"
+                                              IsThreeState="False"
+                                              IsChecked="{Binding DataContext.IsAllFilteredChecked, ElementName=MainRoot, Mode=TwoWay}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
                                               ToolTip="{loc:Loc Main_SelectAllBtn}" />
                                 </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        <CheckBox Style="{StaticResource ThemedCheckBoxStyle}"
+                                                  IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                   Click="OnRowCheckBoxClicked"
                                                   HorizontalAlignment="Center"
                                                   VerticalAlignment="Center" />

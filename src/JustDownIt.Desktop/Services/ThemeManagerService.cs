@@ -362,6 +362,7 @@ public sealed class ThemeManagerService : IDisposable
             OsChromeStyle.KaliXfce => palette.Accent,
             OsChromeStyle.Win10Fluent => Color.FromArgb(isDark ? (byte)0x55 : (byte)0x40, palette.Accent.R, palette.Accent.G, palette.Accent.B),
             OsChromeStyle.Win7Aero => Color.FromArgb(0x90, 0x80, 0xB8, 0xE8),
+            OsChromeStyle.AppleLiquidGlass => Color.FromArgb(isDark ? (byte)0x38 : (byte)0xB0, 0xFF, 0xFF, 0xFF),
             _ => palette.CardBorder
         });
         resources["App.TitleBarGlossVisibility"] = palette.HasGlossHighlight ? Visibility.Visible : Visibility.Collapsed;
@@ -403,6 +404,44 @@ public sealed class ThemeManagerService : IDisposable
         SetBrush(resources, "App.AccentVividBrush", vividAccent);
         SetBrush(resources, "App.ProgressFillBrush", progressColor);
         SetBrush(resources, "App.AccentSubtleBrush", Color.FromArgb(isDark ? (byte)0x38 : (byte)0x24, vividAccent.R, vividAccent.G, vividAccent.B));
+
+        // Theme-Matched CheckBox tokens (adapts geometry, border, glass sheen, and colors to every OS skin & theme)
+        var checkCorner = palette.ChromeStyle switch
+        {
+            OsChromeStyle.Win98Classic or OsChromeStyle.Win8Metro => 0.0,
+            OsChromeStyle.Win10Fluent => 2.0,
+            OsChromeStyle.WinXP or OsChromeStyle.WinXPOlive or OsChromeStyle.WinXPRoyale or OsChromeStyle.Win7Aero or OsChromeStyle.KaliXfce => 3.0,
+            OsChromeStyle.AppleLiquidGlass => 6.0,
+            OsChromeStyle.MacOsAqua or OsChromeStyle.MacOsGraphite or OsChromeStyle.GnomeAdwaita or OsChromeStyle.UbuntuYaru => 5.0,
+            _ => Math.Clamp(settings.ButtonCornerRadius * 0.55, 2.0, 6.0)
+        };
+        var checkBg = palette.ChromeStyle switch
+        {
+            OsChromeStyle.Win98Classic => isDark ? Color.FromRgb(0x26, 0x2A, 0x30) : Colors.White,
+            OsChromeStyle.AppleLiquidGlass => isDark ? Color.FromArgb(0x78, 0x2C, 0x34, 0x46) : Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF),
+            _ => isDark ? AppearancePaletteBuilder.Mix(palette.CardInner, Colors.Black, 0.15) : Colors.White
+        };
+        var checkBorder = palette.ChromeStyle switch
+        {
+            OsChromeStyle.Win98Classic => isDark ? Color.FromRgb(0x94, 0xA3, 0xB8) : Color.FromRgb(0x40, 0x40, 0x40),
+            OsChromeStyle.AppleLiquidGlass => isDark ? Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x90, 0x64, 0x74, 0x8B),
+            OsChromeStyle.KaliXfce => Color.FromArgb(0xAA, palette.Accent.R, palette.Accent.G, palette.Accent.B),
+            _ => isDark ? Color.FromArgb(0xB0, 0x94, 0xA3, 0xB8) : Color.FromArgb(0xB0, 0x64, 0x74, 0x8B)
+        };
+        var checkCheckedBg = palette.ChromeStyle == OsChromeStyle.Win98Classic && !isDark
+            ? Colors.White
+            : palette.Accent;
+        var checkMarkColor = palette.ChromeStyle == OsChromeStyle.Win98Classic && !isDark
+            ? Color.FromRgb(0x11, 0x11, 0x11)
+            : accentForeground;
+
+        SetBrush(resources, "App.CheckBoxBg", checkBg);
+        SetBrush(resources, "App.CheckBoxBorder", checkBorder);
+        SetBrush(resources, "App.CheckBoxHoverBorder", vividAccent);
+        SetBrush(resources, "App.CheckBoxCheckedBg", checkCheckedBg);
+        SetBrush(resources, "App.CheckBoxCheckMarkBrush", checkMarkColor);
+        resources["App.CheckBoxCornerRadius"] = new CornerRadius(checkCorner);
+        resources["App.CheckBoxBorderThickness"] = palette.HasClassicBevel ? new Thickness(2) : new Thickness(1.5);
 
         // Override WPF-UI button & text tokens so Light <-> Dark transitions never render black text on dark buttons.
         SetBrush(resources, "AccentFillColorDefaultBrush", palette.Accent);
@@ -596,6 +635,17 @@ public sealed class ThemeManagerService : IDisposable
             aeroBrush.GradientStops.Add(new GradientStop(deepGlass, 1.0));
             aeroBrush.Freeze();
             return aeroBrush;
+        }
+
+        if (palette.ChromeStyle == OsChromeStyle.AppleLiquidGlass)
+        {
+            var topSpecular = AppearancePaletteBuilder.WithAlpha(
+                AppearancePaletteBuilder.Mix(start, Colors.White, 0.24),
+                0.78);
+            var bottomGlass = AppearancePaletteBuilder.WithAlpha(end, 0.66);
+            var liquidBrush = new LinearGradientBrush(topSpecular, bottomGlass, new Point(0, 0), new Point(0, 1));
+            liquidBrush.Freeze();
+            return liquidBrush;
         }
 
         if (palette.ChromeStyle == OsChromeStyle.Win98Classic)

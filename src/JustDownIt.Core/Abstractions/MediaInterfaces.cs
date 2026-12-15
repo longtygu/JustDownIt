@@ -23,3 +23,15 @@ public interface IMediaEngine
         IProgress<MediaProgressUpdate>? progress = null,
         CancellationToken ct = default);
 }
+
+public interface IMediaConverterService
+{
+    bool IsFfmpegAvailable { get; }
+    string? ResolveFfmpegPath();
+    Task<MediaProbeSummary> ProbeFileAsync(string inputPath, CancellationToken ct = default);
+    string BuildFfmpegArguments(MediaConvertRequest request, string outputPath);
+    Task<MediaConvertResult> ConvertAsync(
+        MediaConvertRequest request,
+        IProgress<MediaConvertProgress>? progress = null,
+        CancellationToken ct = default);
+}

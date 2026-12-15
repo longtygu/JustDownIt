@@ -15,6 +15,7 @@ public enum OsChromeStyle
     Win98Classic,
     MacOsAqua,
     MacOsGraphite,
+    AppleLiquidGlass,
     GnomeAdwaita,
     KdeBreeze,
     UbuntuYaru,
@@ -64,6 +65,7 @@ public sealed record ThemePresetDefinition(
         OsChromeStyle.Win98Classic => "Windows 98 Classic 3D Chrome",
         OsChromeStyle.MacOsAqua => "macOS Traffic Lights (Left)",
         OsChromeStyle.MacOsGraphite => "macOS Graphite Traffic Lights",
+        OsChromeStyle.AppleLiquidGlass => "Apple Liquid Glass (macOS 26)",
         OsChromeStyle.GnomeAdwaita => "GNOME Adwaita HeaderBar",
         OsChromeStyle.KdeBreeze => "KDE Plasma Breeze Header",
         OsChromeStyle.UbuntuYaru => "Ubuntu Yaru HeaderBar",
@@ -386,6 +388,35 @@ public static class AppearancePaletteBuilder
             LightTitleBarEndHex: "#D8DAE0",
             TitleBarTextDarkHex: "#ECEEF2",
             TitleBarTextLightHex: "#23252A"),
+
+        new(
+            Id: "AppleLiquidGlass",
+            DisplayName: "Apple — Liquid Glass (macOS 26)",
+            Description: "Thiết kế kính lỏng trong suốt chuẩn Apple HIG / macOS 26: mờ Acrylic xuyên thấu, viền sáng specular, đèn giao thông bên trái & bo tròn mượt mà",
+            RecommendedMode: "Light",
+            DarkSurfaceHex: "#141822",
+            DarkPanelHex: "#1C2230",
+            DarkCardHex: "#242C3D",
+            DarkCardInnerHex: "#2E384D",
+            LightSurfaceHex: "#EAF0F8",
+            LightPanelHex: "#F4F7FC",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#E9EFF7",
+            AccentHex: "#007AFF",
+            ProgressHex: "#38BDF8",
+            CardCornerRadius: 16,
+            ButtonCornerRadius: 12,
+            RecommendedBackdrop: "Acrylic",
+            Category: "OS Skin",
+            ChromeStyle: OsChromeStyle.AppleLiquidGlass,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#242B3A",
+            DarkTitleBarEndHex: "#181D29",
+            LightTitleBarStartHex: "#F8FAFE",
+            LightTitleBarEndHex: "#E7EEF8",
+            TitleBarTextDarkHex: "#F5F7FA",
+            TitleBarTextLightHex: "#1D1D1F",
+            HasGlossHighlight: true),
 
         new(
             Id: "Adwaita",
@@ -791,6 +822,7 @@ public static class AppearancePaletteBuilder
         var preset = ResolvePreset(themePreset);
         var isHighContrast = string.Equals(preset.Id, "HighContrast", StringComparison.OrdinalIgnoreCase);
         var isClassicOs = preset.ChromeStyle is OsChromeStyle.WinXP or OsChromeStyle.WinXPOlive or OsChromeStyle.WinXPRoyale or OsChromeStyle.Win98Classic;
+        var isLiquidGlass = preset.ChromeStyle == OsChromeStyle.AppleLiquidGlass;
 
         var solid = IsSolid(windowOpacity);
         var hasBackdrop = !string.IsNullOrWhiteSpace(backdropType) &&
@@ -833,19 +865,26 @@ public static class AppearancePaletteBuilder
         }
 
         var surfaceAlpha = solid ? 1.0 : o;
-        var panelAlpha = solid ? 1.0 : Math.Clamp(o * 0.30, 0.08, 0.45);
+        var panelAlpha = solid
+            ? (isLiquidGlass ? 0.90 : 1.0)
+            : (isLiquidGlass ? Math.Clamp(o * 0.48, 0.24, 0.62) : Math.Clamp(o * 0.30, 0.08, 0.45));
+        var effectiveCardAlpha = isLiquidGlass && !solid
+            ? Math.Clamp(cardAlpha, 0.56, 0.88)
+            : cardAlpha;
 
         var windowSurface = WithAlpha(surfaceRgb, surfaceAlpha);
         var panel = WithAlpha((isHighContrast || isClassicOs) ? basePanel : Mix(basePanel, accent, tint * 0.45), panelAlpha);
-        var card = WithAlpha((isHighContrast || isClassicOs) ? baseCard : Mix(baseCard, accent, tint), cardAlpha);
-        var cardInner = WithAlpha((isHighContrast || isClassicOs) ? baseInner : Mix(baseInner, accent, Math.Min(0.5, tint * 1.4)), Math.Max(0.45, cardAlpha));
+        var card = WithAlpha((isHighContrast || isClassicOs) ? baseCard : Mix(baseCard, accent, tint), effectiveCardAlpha);
+        var cardInner = WithAlpha((isHighContrast || isClassicOs) ? baseInner : Mix(baseInner, accent, Math.Min(0.5, tint * 1.4)), Math.Max(0.45, effectiveCardAlpha));
         var cardBorder = isHighContrast
             ? WithAlpha(isDark ? Colors.White : Colors.Black, 0.72)
             : preset.HasClassicBevel
                 ? (isDark ? Color.FromRgb(0x52, 0x58, 0x62) : Color.FromRgb(0x80, 0x80, 0x80))
-                : WithAlpha(
-                    Mix(isDark ? Colors.White : Colors.Black, accent, Math.Min(1.0, tint * 4.0)),
-                    (isDark ? 0.16 : 0.12) + tint);
+                : isLiquidGlass
+                    ? WithAlpha(Colors.White, isDark ? 0.22 : 0.72)
+                    : WithAlpha(
+                        Mix(isDark ? Colors.White : Colors.Black, accent, Math.Min(1.0, tint * 4.0)),
+                        (isDark ? 0.16 : 0.12) + tint);
 
         var titleStart = ParseColor(isDark ? preset.DarkTitleBarStartHex : preset.LightTitleBarStartHex);
         var titleEnd = ParseColor(isDark ? preset.DarkTitleBarEndHex : preset.LightTitleBarEndHex);

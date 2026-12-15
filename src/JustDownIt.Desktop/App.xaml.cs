@@ -139,6 +139,7 @@ public partial class App : Application, IDisposable
         services.AddSingleton<MainViewModel>();
         services.AddTransient<AddDownloadViewModel>();
         services.AddTransient<MediaDownloadViewModel>();
+        services.AddTransient<MediaConverterViewModel>();
         services.AddTransient<TorrentSelectionViewModel>();
         services.AddTransient<BatchDownloadViewModel>();
         services.AddTransient<QueueManagerViewModel>();
@@ -198,8 +199,12 @@ public partial class App : Application, IDisposable
         {
             var preset = args.FormatPreset?.Trim().ToLowerInvariant();
             var mediaEngine = _serviceProvider?.GetService<IMediaEngine>();
-            var isQuickPreset = preset is "best" or "1080p" or "720p" or "mp3" or "m4a";
-            var audioFmt = preset is "mp3" or "m4a" ? preset : null;
+            var isAudioSource = string.Equals(args.StreamType, "audio", StringComparison.OrdinalIgnoreCase) ||
+                                JustDownIt.Core.Media.YtDlpMediaEngine.IsAudioPlatformOrFileUrl(args.Url);
+            var isQuickPreset = preset is "best" or "1080p" or "720p" or "mp3" or "m4a" or "flac";
+            var audioFmt = preset is "mp3" or "m4a" or "flac"
+                ? preset
+                : (isAudioSource && preset == "best" ? "mp3" : null);
             var toolsReady = mediaEngine is not null &&
                              mediaEngine.IsYtDlpAvailable &&
                              (audioFmt is null || mediaEngine.IsFfmpegAvailable);
@@ -230,7 +235,9 @@ public partial class App : Application, IDisposable
                                 AudioExtractFormat: audioFmt,
                                 Cookies: args.Cookies,
                                 Referer: args.Referer,
-                                UserAgent: args.UserAgent),
+                                UserAgent: args.UserAgent,
+                                SuggestedTitle: args.Title,
+                                IsAudioOnly: isAudioSource || audioFmt is not null),
                             progress).ConfigureAwait(false);
 
                         await mainVm.LoadAsync().ConfigureAwait(false);

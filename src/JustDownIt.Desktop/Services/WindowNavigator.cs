@@ -94,6 +94,22 @@ public sealed class WindowNavigator : IWindowNavigator
         dialog.Activate();
     }
 
+    public void ShowMediaConverterWindow(IReadOnlyList<string>? initialFilePaths = null)
+    {
+        var vm = _services.GetRequiredService<MediaConverterViewModel>();
+        if (initialFilePaths is { Count: > 0 })
+        {
+            vm.AddFiles(initialFilePaths);
+        }
+
+        var window = new MediaConverterWindow(vm, _services.GetRequiredService<ThemeManagerService>())
+        {
+            Owner = GetVisibleOwner()
+        };
+        window.Show();
+        window.Activate();
+    }
+
     public void ShowTorrentSelectionDialog(string? prefilledSource = null)
     {
         var vm = _services.GetRequiredService<TorrentSelectionViewModel>();

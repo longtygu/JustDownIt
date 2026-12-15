@@ -965,6 +965,217 @@ public sealed class AutoConvertDiagnosticsAndMediaUiTests : IDisposable
         Assert.Equal("https://zingmp3.vn/", YtDlpMediaEngine.ResolveDefaultReferer("https://zingmp3.vn/bai-hat/Ten-Bai-Hat/ZW6789AB.html"));
     }
 
+    [Fact]
+    public void AudioDownloadFix_SoundCloudAndAudioStreams_ExtractNativeAudioInsteadOfMp4OrMkv()
+    {
+        var engine = new YtDlpMediaEngine(new StubDownloadRepository());
+
+        // 1. SoundCloud URL with FFmpeg available and no explicit AudioExtractFormat -> auto-extracts MP3, never merges MKV/MP4
+        var scArgs = engine.BuildDownloadArguments(
+            new MediaDownloadRequest(
+                Url: "https://soundcloud.com/artist/midnight-groove",
+                SaveDirectory: _tempDir,
+                FormatId: "hls_aac_160k"),
+            ffmpegDirectory: _tempDir);
+
+        Assert.Contains("-x --audio-format m4a --audio-quality 0", scArgs, StringComparison.Ordinal);
+        Assert.DoesNotContain("--merge-output-format", scArgs, StringComparison.Ordinal);
+        Assert.DoesNotContain("+bestaudio", scArgs, StringComparison.Ordinal);
+        Assert.DoesNotContain("[ext=mp4]", scArgs, StringComparison.Ordinal);
+
+        // 2. SoundCloud URL with "best" preset and FFmpeg -> defaults to MP3 extraction
+        var scBestArgs = engine.BuildDownloadArguments(
+            new MediaDownloadRequest(
+                Url: "https://soundcloud.com/artist/midnight-groove",
+                SaveDirectory: _tempDir,
+                FormatId: "best"),
+            ffmpegDirectory: _tempDir);
+
+        Assert.Contains("-x --audio-format mp3 --audio-quality 0", scBestArgs, StringComparison.Ordinal);
+        Assert.DoesNotContain("--merge-output-format", scBestArgs, StringComparison.Ordinal);
+
+        // 3. Audio-only selection without FFmpeg -> selects native audio formats, never [ext=mp4]
+        var noFfmpegAudio = engine.BuildDownloadArguments(
+            new MediaDownloadRequest(
+                Url: "https://soundcloud.com/artist/midnight-groove",
+                SaveDirectory: _tempDir,
+                IsAudioOnly: true),
+            ffmpegDirectory: null);
+
+        Assert.Contains("bestaudio[ext=mp3]/bestaudio[ext=m4a]", noFfmpegAudio, StringComparison.Ordinal);
+        Assert.DoesNotContain("[ext=mp4]", noFfmpegAudio, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PostProcessor_DomainSpecificCustomRule_ConvertsSoundCloudAndSpotifyMp4ToMp3Only()
+    {
+        var scMp4 = Path.Combine(_tempDir, "sc-track.mp4");
+        var ytMp4 = Path.Combine(_tempDir, "yt-video.mp4");
+        await File.WriteAllBytesAsync(scMp4, [0x00, 0x01, 0x02, 0x03]);
+        await File.WriteAllBytesAsync(ytMp4, [0x00, 0x01, 0x02, 0x03]);
+
+        var invokedCommands = new List<string>();
+        var processor = new PostProcessor(
+            NullLogger<PostProcessor>.Instance,
+            processRunner: async (exe, args, ct) =>
+            {
+                invokedCommands.Add(args);
+                var outPath = ExtractQuotedOutputPath(args);
+                await File.WriteAllBytesAsync(outPath, [0x49, 0x44, 0x33, 0x04], ct);
+                return 0;
+            },
+            defenderPathResolver: () => null,
+            ffmpegPathResolver: () => @"C:\fake\ffmpeg.exe");
+
+        var domainRule = new CustomPostProcessRule
+        {
+            Name = "SoundCloud/Spotify MP4 -> MP3",
+            IsEnabled = true,
+            DomainPattern = "soundcloud.com, spotify.com",
+            SourceExtensions = ".mp4",
+            ActionType = PostProcessActionType.ConvertMedia,
+            TargetFormat = "mp3",
+            OverwriteOriginal = true
+        };
+
+        var options = new PostProcessOptions(
+            AutoExtractArchives: false,
+            ScanWithWindowsDefender: false,
+            AutoMoveDirectory: null,
+            CompletionAction: PostCompletionAction.None,
+            CustomRules: [domainRule]);
+
+        // SoundCloud item matches domain + .mp4 -> converts and replaces with .mp3
+        var scItem = new DownloadItem
+        {
+            Id = "dl-sc-1",
+            Url = "https://cf-hls-media.sndcdn.com/playlist/track.m3u8",
+            OriginalUrl = "https://soundcloud.com/artist/sc-track",
+            Filename = "sc-track.mp4",
+            FinalPath = scMp4,
+            SaveDirectory = _tempDir
+        };
+        var scRes = await processor.ExecuteAsync(scItem, options);
+        Assert.True(scRes.Converted);
+        Assert.Equal(1, scRes.CustomRulesExecuted);
+        Assert.EndsWith(".mp3", scRes.FinalPathAfterMove!, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(scRes.FinalPathAfterMove));
+        Assert.False(File.Exists(scMp4));
+        Assert.Single(invokedCommands);
+
+        // YouTube item does NOT match soundcloud.com / spotify.com -> skipped untouched
+        var ytItem = new DownloadItem
+        {
+            Id = "dl-yt-1",
+            Url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            OriginalUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            Filename = "yt-video.mp4",
+            FinalPath = ytMp4,
+            SaveDirectory = _tempDir
+        };
+        var ytRes = await processor.ExecuteAsync(ytItem, options);
+        Assert.False(ytRes.Converted);
+        Assert.Equal(0, ytRes.CustomRulesExecuted);
+        Assert.True(File.Exists(ytMp4));
+        Assert.Single(invokedCommands);
+
+        // Direct unit assertions on domain matcher
+        Assert.True(PostProcessor.MatchesDomainPattern("https://open.spotify.com/track/123", "soundcloud.com, spotify.com"));
+        Assert.True(PostProcessor.MatchesDomainPattern("https://m.soundcloud.com/artist/song", "*.soundcloud.com"));
+        Assert.False(PostProcessor.MatchesDomainPattern("https://vimeo.com/123456", "soundcloud.com, spotify.com"));
+        Assert.Contains("[soundcloud.com, spotify.com]", domainRule.SummaryText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MediaConverterService_ParsesProbeMetadata_AndBuildsQualityArguments()
+    {
+        const string sampleStderr = """
+            Input #0, matroska,webm, from 'sample.mkv':
+              Duration: 00:04:12.50, start: 0.000000, bitrate: 3450 kb/s
+              Stream #0:0: Video: h264 (High), yuv420p(tv, bt709), 1920x1080 [SAR 1:1 DAR 16:9], 60 fps, 60 tbr
+              Stream #0:1: Audio: opus, 48000 Hz, stereo, fltp, 160 kb/s
+            """;
+
+        var summary = MediaConverterService.ParseProbeOutput(@"C:\videos\sample.mkv", 104_857_600, sampleStderr);
+        Assert.True(summary.HasVideo);
+        Assert.True(summary.HasAudio);
+        Assert.Equal("h264", summary.VideoCodec);
+        Assert.Equal("1920x1080", summary.Resolution);
+        Assert.Equal(60, summary.Fps);
+        Assert.Equal("opus", summary.AudioCodec);
+        Assert.Equal(48000, summary.AudioSampleRateHz);
+        Assert.Equal(160, summary.AudioBitrateKbps);
+        Assert.NotNull(summary.Duration);
+        Assert.Equal(252.5, summary.Duration!.Value.TotalSeconds, 1);
+
+        var svc = new MediaConverterService(() => @"C:\fake\ffmpeg.exe");
+        var videoArgs = svc.BuildFfmpegArguments(
+            new MediaConvertRequest(
+                InputPath: Path.Combine(_tempDir, "in.mkv"),
+                OutputDirectory: _tempDir,
+                TargetFormat: "mp4",
+                VideoCodec: "libx264",
+                VideoCrf: 20,
+                EncodingPreset: "fast",
+                VideoResolution: "720",
+                VideoFps: "30",
+                AudioBitrate: "256k",
+                AudioSampleRate: "48000",
+                AudioChannels: "stereo"),
+            Path.Combine(_tempDir, "out.mp4"));
+
+        Assert.Contains("-c:v libx264", videoArgs, StringComparison.Ordinal);
+        Assert.Contains("-crf 20", videoArgs, StringComparison.Ordinal);
+        Assert.Contains("-preset fast", videoArgs, StringComparison.Ordinal);
+        Assert.Contains("scale=-2:720", videoArgs, StringComparison.Ordinal);
+        Assert.Contains("-r 30", videoArgs, StringComparison.Ordinal);
+        Assert.Contains("-c:a aac -b:a 256k -ar 48000 -ac 2", videoArgs, StringComparison.Ordinal);
+        Assert.Contains("-movflags +faststart", videoArgs, StringComparison.Ordinal);
+
+        var audioArgs = svc.BuildFfmpegArguments(
+            new MediaConvertRequest(
+                InputPath: Path.Combine(_tempDir, "song.mp4"),
+                OutputDirectory: _tempDir,
+                TargetFormat: "mp3",
+                AudioBitrate: "320k",
+                AudioSampleRate: "44100",
+                AudioChannels: "stereo"),
+            Path.Combine(_tempDir, "song.mp3"));
+
+        Assert.Contains("-vn -c:a libmp3lame -b:a 320k -ar 44100 -ac 2", audioArgs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AppleLiquidGlassTheme_ProvidesTranslucentSpecularPaletteAndMacChrome()
+    {
+        var preset = AppearancePaletteBuilder.ResolvePreset("AppleLiquidGlass");
+        Assert.Equal("AppleLiquidGlass", preset.Id);
+        Assert.Equal(OsChromeStyle.AppleLiquidGlass, preset.ChromeStyle);
+        Assert.Equal("Acrylic", preset.RecommendedBackdrop);
+        Assert.Equal(16, preset.CardCornerRadius);
+        Assert.True(preset.HasGlossHighlight);
+
+        var lightPalette = AppearancePaletteBuilder.Build(
+            isDark: false,
+            accentHex: preset.AccentHex,
+            windowOpacity: 0.78,
+            backdropType: "Acrylic",
+            cardOpacity: 0.76,
+            cardTintStrength: 0.10,
+            backdropBlurStrength: 75,
+            themePreset: preset.Id);
+
+        Assert.Equal(OsChromeStyle.AppleLiquidGlass, lightPalette.ChromeStyle);
+        Assert.True(lightPalette.WindowSurface.A < 220);
+        Assert.True(lightPalette.Panel.A < 180);
+        Assert.Equal(255, lightPalette.CardBorder.R);
+        Assert.Equal(255, lightPalette.CardBorder.G);
+        Assert.Equal(255, lightPalette.CardBorder.B);
+
+        var titleBrush = ThemeManagerService.BuildTitleBarBrush(lightPalette);
+        Assert.IsType<System.Windows.Media.LinearGradientBrush>(titleBrush);
+    }
+
     private sealed class DetachableTestMediaEngine(
         Func<MediaDownloadRequest, IProgress<MediaProgressUpdate>?, CancellationToken, Task<DownloadItem>> onDownload) : IMediaEngine
     {

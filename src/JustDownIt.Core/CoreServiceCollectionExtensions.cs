@@ -53,6 +53,7 @@ public static class CoreServiceCollectionExtensions
             sp.GetRequiredService<IDownloadRepository>(),
             postProcessor: sp.GetRequiredService<IPostProcessor>(),
             settings: sp.GetRequiredService<PortableSettings>()));
+        services.AddSingleton<IMediaConverterService, MediaConverterService>();
         services.AddSingleton<IMediaToolUpdater, MediaToolUpdaterService>();
         services.AddSingleton<IAppUpdater, GitHubAppUpdater>();
         services.AddSingleton<ITorrentEngine, MonoTorrentEngine>();

@@ -34,6 +34,15 @@
     <SolidColorBrush x:Key="App.WidgetBg" Color="#EC141923" />
     <SolidColorBrush x:Key="App.WidgetBorder" Color="#FF334155" />
 
+    <!-- Theme-Matched CheckBox Dynamic Tokens (updated per OS Skin & Light/Dark mode) -->
+    <SolidColorBrush x:Key="App.CheckBoxBg" Color="#FF1E2430" />
+    <SolidColorBrush x:Key="App.CheckBoxBorder" Color="#FF5A677D" />
+    <SolidColorBrush x:Key="App.CheckBoxHoverBorder" Color="#FF38BDF8" />
+    <SolidColorBrush x:Key="App.CheckBoxCheckedBg" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="App.CheckBoxCheckMarkBrush" Color="#FFFFFFFF" />
+    <CornerRadius x:Key="App.CheckBoxCornerRadius">5</CornerRadius>
+    <Thickness x:Key="App.CheckBoxBorderThickness">1.5</Thickness>
+
     <sys:Double x:Key="App.FontSize.Xs">11</sys:Double>
     <sys:Double x:Key="App.FontSize.Sm">12</sys:Double>
     <sys:Double x:Key="App.FontSize.Body">13.5</sys:Double>
@@ -278,6 +287,9 @@
                         <Trigger Property="IsSelected" Value="True">
                             <Setter Property="Background" Value="{DynamicResource App.SelectionBg}" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource App.AccentSubtleBrush}" />
+                        </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </Setter.Value>
@@ -432,6 +444,109 @@
                             <Trigger.ExitActions>
                                 <RemoveStoryboard BeginStoryboardName="ActiveModePulseStoryboard" />
                             </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Theme-Matched Vector CheckBox (adapts radius, bevel, glass, colors to every OS Skin & Theme) -->
+    <Style x:Key="ThemedCheckBoxStyle" TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{DynamicResource App.TextPrimary}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <Border x:Name="CheckBoxFrame"
+                                    Width="18"
+                                    Height="18"
+                                    CornerRadius="{DynamicResource App.CheckBoxCornerRadius}"
+                                    Background="{DynamicResource App.CheckBoxBg}"
+                                    BorderBrush="{DynamicResource App.CheckBoxBorder}"
+                                    BorderThickness="{DynamicResource App.CheckBoxBorderThickness}"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center">
+                                <Grid>
+                                    <!-- Top specular sheen for Aero / Apple Liquid Glass -->
+                                    <Border x:Name="GlassSheen"
+                                            VerticalAlignment="Top"
+                                            Height="7"
+                                            CornerRadius="{DynamicResource App.CheckBoxCornerRadius}"
+                                            Visibility="{DynamicResource App.TitleBarGlossVisibility}"
+                                            IsHitTestVisible="False">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#44FFFFFF" Offset="0" />
+                                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+
+                                    <!-- Checked Vector Checkmark -->
+                                    <Path x:Name="CheckMark"
+                                          Width="11"
+                                          Height="11"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Stroke="{DynamicResource App.CheckBoxCheckMarkBrush}"
+                                          StrokeThickness="2.1"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          Data="M 1.5,5.8 L 4.5,8.8 L 10.2,2.2"
+                                          Visibility="Collapsed" />
+
+                                    <!-- Indeterminate Dash (partial bulk select) -->
+                                    <Rectangle x:Name="IndeterminateDash"
+                                               Width="9"
+                                               Height="2.2"
+                                               RadiusX="1"
+                                               RadiusY="1"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Fill="{DynamicResource App.CheckBoxCheckMarkBrush}"
+                                               Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+
+                            <ContentPresenter x:Name="ContentHost"
+                                              Margin="8,0,0,0"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              TextElement.Foreground="{DynamicResource App.TextPrimary}"
+                                              RecognizesAccessKey="True" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="ContentHost" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="CheckBoxFrame" Property="BorderBrush" Value="{DynamicResource App.CheckBoxHoverBorder}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="CheckBoxFrame" Property="Background" Value="{DynamicResource App.CheckBoxCheckedBg}" />
+                            <Setter TargetName="CheckBoxFrame" Property="BorderBrush" Value="{DynamicResource App.CheckBoxCheckedBg}" />
+                            <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="CheckBoxFrame" Property="Background" Value="{DynamicResource App.CheckBoxCheckedBg}" />
+                            <Setter TargetName="CheckBoxFrame" Property="BorderBrush" Value="{DynamicResource App.CheckBoxCheckedBg}" />
+                            <Setter TargetName="IndeterminateDash" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="CheckBoxFrame" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="ContentHost" Property="Opacity" Value="0.5" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -498,7 +498,7 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         }
     }
 
-    internal static bool IsAudioPlatformOrFileUrl(string url)
+    public static bool IsAudioPlatformOrFileUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
@@ -524,6 +524,8 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         }
 
         return host == "soundcloud.com" || host.EndsWith(".soundcloud.com", StringComparison.Ordinal) ||
+               host == "sndcdn.com" || host.EndsWith(".sndcdn.com", StringComparison.Ordinal) ||
+               host == "spotify.com" || host.EndsWith(".spotify.com", StringComparison.Ordinal) ||
                host == "zingmp3.vn" || host.EndsWith(".zingmp3.vn", StringComparison.Ordinal) ||
                host == "nhaccuatui.com" || host.EndsWith(".nhaccuatui.com", StringComparison.Ordinal) ||
                host == "bandcamp.com" || host.EndsWith(".bandcamp.com", StringComparison.Ordinal) ||
@@ -531,7 +533,49 @@ public sealed class YtDlpMediaEngine : IMediaEngine
                host == "audiomack.com" || host.EndsWith(".audiomack.com", StringComparison.Ordinal) ||
                host == "chiasenhac.vn" || host.EndsWith(".chiasenhac.vn", StringComparison.Ordinal) ||
                host == "music.163.com" ||
+               host == "y.qq.com" ||
                host == "podcasts.apple.com";
+    }
+
+    internal static bool IsAudioOnlyFormatId(string? formatId)
+    {
+        if (string.IsNullOrWhiteSpace(formatId))
+        {
+            return false;
+        }
+
+        var raw = formatId.Trim().ToLowerInvariant();
+        if (raw is "bestaudio" or "audio" or "mp3" or "m4a" or "flac" or "opus" or "ogg" or "wav" or "aac")
+        {
+            return true;
+        }
+
+        return raw.StartsWith("hls_mp3", StringComparison.Ordinal) ||
+               raw.StartsWith("http_mp3", StringComparison.Ordinal) ||
+               raw.StartsWith("hls_aac", StringComparison.Ordinal) ||
+               raw.StartsWith("http_aac", StringComparison.Ordinal) ||
+               raw.StartsWith("hls_opus", StringComparison.Ordinal) ||
+               raw.StartsWith("http_opus", StringComparison.Ordinal) ||
+               raw.StartsWith("audio_", StringComparison.Ordinal) ||
+               raw.Contains("audio_only", StringComparison.Ordinal) ||
+               raw.Contains("bestaudio", StringComparison.Ordinal);
+    }
+
+    internal static string? TryResolveNativeAudioExtension(string? formatId)
+    {
+        if (string.IsNullOrWhiteSpace(formatId))
+        {
+            return null;
+        }
+
+        var raw = formatId.Trim().ToLowerInvariant();
+        if (raw.Contains("flac", StringComparison.Ordinal)) return "flac";
+        if (raw.Contains("mp3", StringComparison.Ordinal)) return "mp3";
+        if (raw.Contains("opus", StringComparison.Ordinal)) return "opus";
+        if (raw.Contains("m4a", StringComparison.Ordinal) || raw.Contains("aac", StringComparison.Ordinal)) return "m4a";
+        if (raw.Contains("ogg", StringComparison.Ordinal) || raw.Contains("vorbis", StringComparison.Ordinal)) return "ogg";
+        if (raw.Contains("wav", StringComparison.Ordinal)) return "wav";
+        return null;
     }
 
     internal static bool IsYouTubeUrl(string url)
@@ -794,17 +838,64 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             args.Add(Path.GetFullPath(ffmpegDirectory!));
         }
 
+        var isAudioTarget = !string.IsNullOrWhiteSpace(request.AudioExtractFormat) ||
+                            request.IsAudioOnly ||
+                            IsAudioPlatformOrFileUrl(validatedUrl) ||
+                            IsAudioOnlyFormatId(request.FormatId);
+
         if (!string.IsNullOrWhiteSpace(request.AudioExtractFormat))
         {
-            var fmt = request.AudioExtractFormat.Trim().ToUpperInvariant();
+            var fmt = request.AudioExtractFormat.Trim().ToLowerInvariant();
             if (!AllowedAudioFormats.Contains(fmt))
             {
                 throw new ArgumentException($"Unsupported audio extract format '{request.AudioExtractFormat}'.", nameof(request));
             }
 
+            var rawFmt = request.FormatId?.Trim();
+            var hasSpecificAudioId = !string.IsNullOrWhiteSpace(rawFmt) &&
+                                     !string.Equals(rawFmt, "best", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(rawFmt, "1080p", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(rawFmt, "720p", StringComparison.OrdinalIgnoreCase);
+            var audioSelector = hasSpecificAudioId
+                ? $"{SanitizeToken(rawFmt!)}/bestaudio/best"
+                : "bestaudio/best";
+
+            args.Add("-f");
+            args.Add(audioSelector);
             args.Add("-x");
             args.Add("--audio-format");
-            args.Add(fmt.ToLowerInvariant());
+            args.Add(fmt);
+            args.Add("--audio-quality");
+            args.Add("0");
+        }
+        else if (isAudioTarget)
+        {
+            // Audio-only platforms/streams (e.g. SoundCloud HLS/AAC/Opus) must NEVER use
+            // video+audio merge expressions or --merge-output-format mkv / best[ext=mp4],
+            // otherwise yt-dlp wraps audio tracks inside an .mp4/.mkv video container.
+            var rawFmt = request.FormatId?.Trim();
+            var hasSpecificId = !string.IsNullOrWhiteSpace(rawFmt) &&
+                                !string.Equals(rawFmt, "best", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(rawFmt, "1080p", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(rawFmt, "720p", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(rawFmt, "bestaudio", StringComparison.OrdinalIgnoreCase);
+            var fallbackAudioSelector = "bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio[ext=opus]/bestaudio/best";
+            var audioSelector = hasSpecificId
+                ? $"{SanitizeToken(rawFmt!)}/{fallbackAudioSelector}"
+                : fallbackAudioSelector;
+
+            args.Add("-f");
+            args.Add(audioSelector);
+
+            if (hasFfmpeg)
+            {
+                var targetAudioExt = TryResolveNativeAudioExtension(rawFmt) ?? "mp3";
+                args.Add("-x");
+                args.Add("--audio-format");
+                args.Add(targetAudioExt);
+                args.Add("--audio-quality");
+                args.Add("0");
+            }
         }
         else if (!string.IsNullOrWhiteSpace(request.FormatId))
         {
@@ -981,7 +1072,10 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             TempPath = Path.GetFullPath(request.SaveDirectory),
             Protocol = DownloadProtocol.Media,
             Status = DownloadStatus.Downloading,
-            Category = !string.IsNullOrWhiteSpace(request.AudioExtractFormat) || IsAudioPlatformOrFileUrl(validatedUrl)
+            Category = !string.IsNullOrWhiteSpace(request.AudioExtractFormat) ||
+                       request.IsAudioOnly ||
+                       IsAudioPlatformOrFileUrl(validatedUrl) ||
+                       IsAudioOnlyFormatId(request.FormatId)
                 ? "Audio"
                 : "Video",
             QueueId = "main",
@@ -1063,6 +1157,10 @@ public sealed class YtDlpMediaEngine : IMediaEngine
 
             foreach (var (useCookies, attemptReferer, attemptUa, extractorArgs, relaxedFormat, acceptAnyMedia) in downloadAttempts)
             {
+                var isAudioRequest = !string.IsNullOrWhiteSpace(request.AudioExtractFormat) ||
+                                     request.IsAudioOnly ||
+                                     IsAudioPlatformOrFileUrl(validatedUrl) ||
+                                     IsAudioOnlyFormatId(request.FormatId);
                 var attemptReq = relaxedFormat && string.IsNullOrWhiteSpace(request.AudioExtractFormat)
                     ? request with { FormatId = null }
                     : request;
@@ -1073,7 +1171,9 @@ public sealed class YtDlpMediaEngine : IMediaEngine
                     var fIdx = argList.IndexOf("-f");
                     if (fIdx >= 0 && fIdx + 1 < argList.Count)
                     {
-                        argList[fIdx + 1] = ffmpegDir is not null ? "bv*+ba/b" : "b[ext=mp4]/b";
+                        argList[fIdx + 1] = isAudioRequest
+                            ? "bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio/best"
+                            : (ffmpegDir is not null ? "bv*+ba/b" : "b[ext=mp4]/b");
                     }
                 }
 
@@ -1597,6 +1697,35 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             {
                 path = candidate;
                 return true;
+            }
+        }
+
+        const string extractNoConvertPrefix = "[ExtractAudio] Not converting audio ";
+        if (line.StartsWith(extractNoConvertPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var semi = line.IndexOf(';', extractNoConvertPrefix.Length);
+            var candidate = (semi > extractNoConvertPrefix.Length
+                ? line[extractNoConvertPrefix.Length..semi]
+                : line[extractNoConvertPrefix.Length..]).Trim().Trim('"');
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                path = candidate;
+                return true;
+            }
+        }
+
+        const string remuxPrefix = "[VideoRemuxer] Remuxing video from ";
+        if (line.StartsWith(remuxPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var destIdx = line.LastIndexOf("Destination:", StringComparison.OrdinalIgnoreCase);
+            if (destIdx > 0)
+            {
+                var candidate = line[(destIdx + "Destination:".Length)..].Trim().Trim('"');
+                if (!string.IsNullOrWhiteSpace(candidate))
+                {
+                    path = candidate;
+                    return true;
+                }
             }
         }
 

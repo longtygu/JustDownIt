@@ -15,15 +15,15 @@ namespace JustDownIt.Tests.Polish;
 public sealed class OsThemeStudioTests
 {
     [Fact]
-    public void BuiltInPresets_ContainsAll24OsAndStyleThemesWithDistinctChromes()
+    public void BuiltInPresets_ContainsAll25OsAndStyleThemesWithDistinctChromes()
     {
         var presets = AppearancePaletteBuilder.BuiltInPresets;
-        Assert.Equal(24, presets.Count);
-        Assert.Equal(24, presets.Select(static p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(25, presets.Count);
+        Assert.Equal(25, presets.Select(static p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
         var osSkins = presets.Where(static p => p.Category == "OS Skin").ToList();
         var styles = presets.Where(static p => p.Category == "Style").ToList();
-        Assert.Equal(14, osSkins.Count);
+        Assert.Equal(15, osSkins.Count);
         Assert.Equal(10, styles.Count);
 
         // Verify authentic OS chrome assignments
@@ -36,6 +36,7 @@ public sealed class OsThemeStudioTests
         Assert.Equal(OsChromeStyle.Win98Classic, AppearancePaletteBuilder.ResolvePreset("Win98Classic").ChromeStyle);
         Assert.Equal(OsChromeStyle.MacOsAqua, AppearancePaletteBuilder.ResolvePreset("MacOsAqua").ChromeStyle);
         Assert.Equal(OsChromeStyle.MacOsGraphite, AppearancePaletteBuilder.ResolvePreset("MacOsGraphite").ChromeStyle);
+        Assert.Equal(OsChromeStyle.AppleLiquidGlass, AppearancePaletteBuilder.ResolvePreset("AppleLiquidGlass").ChromeStyle);
         Assert.Equal(OsChromeStyle.GnomeAdwaita, AppearancePaletteBuilder.ResolvePreset("Adwaita").ChromeStyle);
         Assert.Equal(OsChromeStyle.KdeBreeze, AppearancePaletteBuilder.ResolvePreset("Breeze").ChromeStyle);
         Assert.Equal(OsChromeStyle.UbuntuYaru, AppearancePaletteBuilder.ResolvePreset("UbuntuYaru").ChromeStyle);
@@ -123,12 +124,20 @@ public sealed class OsThemeStudioTests
                         new FakeStartupRegistry(),
                         new FakeClipboardMonitor());
 
-                    Assert.Equal(24, vm.FilteredThemePresets.Count);
+                    Assert.Equal(25, vm.FilteredThemePresets.Count);
                     Assert.NotNull(vm.LiveThemePreview);
 
-                    // Filter to OS skins only (14)
+                    // Filter to OS skins only (15)
                     vm.SetThemeCategoryFilterCommand.Execute("OS Skin");
-                    Assert.Equal(14, vm.FilteredThemePresets.Count);
+                    Assert.Equal(15, vm.FilteredThemePresets.Count);
+
+                    // Selecting Apple Liquid Glass activates translucent Acrylic glass & updates LiveThemePreview cleanly
+                    vm.SelectedThemePreset = "AppleLiquidGlass";
+                    Assert.Equal(OsChromeStyle.AppleLiquidGlass, vm.LiveThemePreview!.Palette.ChromeStyle);
+                    Assert.Equal("Acrylic", vm.SelectedBackdrop);
+                    Assert.Equal(22, vm.WindowTransparencyPercent);
+                    var previewGlass = new ThemePreviewCard { PreviewData = vm.LiveThemePreview };
+                    Assert.NotNull(previewGlass.PreviewData);
 
                     // Selecting Windows 10 & Kali Linux updates LiveThemePreview cleanly
                     vm.SelectedThemePreset = "Win10";

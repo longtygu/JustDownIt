@@ -194,6 +194,7 @@ public partial class ThemedTitleBar : UserControl
         {
             case OsChromeStyle.MacOsAqua:
             case OsChromeStyle.MacOsGraphite:
+            case OsChromeStyle.AppleLiquidGlass:
                 MacTrafficCluster.Visibility = Visibility.Visible;
                 MacMinBtn.Visibility = minVis;
                 MacMaxBtn.Visibility = maxVis;
@@ -205,6 +206,12 @@ public partial class ThemedTitleBar : UserControl
                     MacCloseBtn.Background = new SolidColorBrush(Color.FromRgb(0x7E, 0x84, 0x8F));
                     MacMinBtn.Background = new SolidColorBrush(Color.FromRgb(0x95, 0x9B, 0xA6));
                     MacMaxBtn.Background = new SolidColorBrush(Color.FromRgb(0x6D, 0x73, 0x7E));
+                }
+                else if (chrome == OsChromeStyle.AppleLiquidGlass)
+                {
+                    MacCloseBtn.Background = new SolidColorBrush(Color.FromArgb(0xE8, 0xFF, 0x5F, 0x57));
+                    MacMinBtn.Background = new SolidColorBrush(Color.FromArgb(0xE8, 0xFE, 0xBC, 0x2E));
+                    MacMaxBtn.Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x28, 0xC8, 0x40));
                 }
                 else
                 {
