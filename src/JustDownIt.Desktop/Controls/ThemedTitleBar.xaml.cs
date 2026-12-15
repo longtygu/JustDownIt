@@ -162,11 +162,30 @@ public partial class ThemedTitleBar : UserControl
         AeroButtonsCluster.Visibility = Visibility.Collapsed;
         Win98ButtonsCluster.Visibility = Visibility.Collapsed;
         LinuxButtonsCluster.Visibility = Visibility.Collapsed;
+        KaliButtonsCluster.Visibility = Visibility.Collapsed;
 
         AppIconImg.Visibility = ShowIcon ? Visibility.Visible : Visibility.Collapsed;
-        BarContainer.BorderThickness = chrome == OsChromeStyle.KdeBreeze
+        BarContainer.BorderThickness = chrome is OsChromeStyle.KdeBreeze or OsChromeStyle.KaliXfce
             ? new Thickness(0, 0, 0, 2)
             : new Thickness(0, 0, 0, 1);
+
+        // Authentic subtle title text shadow on glossy Windows XP title bars
+        TitleText.Effect = chrome is OsChromeStyle.WinXP or OsChromeStyle.WinXPOlive or OsChromeStyle.WinXPRoyale
+            ? new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 2.5,
+                ShadowDepth = 1,
+                Direction = 315,
+                Opacity = 0.55
+            }
+            : null;
+
+        // Authentic 46px flat caption width for Windows 10 / 8 vs 42px for Windows 11 Fluent / KDE
+        var stdBtnWidth = chrome is OsChromeStyle.Win10Fluent or OsChromeStyle.Win8Metro ? 46.0 : 42.0;
+        StdMinBtn.Width = stdBtnWidth;
+        StdMaxBtn.Width = stdBtnWidth;
+        StdCloseBtn.Width = stdBtnWidth;
 
         var minVis = ShowMinimize ? Visibility.Visible : Visibility.Collapsed;
         var maxVis = ShowMaximize ? Visibility.Visible : Visibility.Collapsed;
@@ -247,9 +266,17 @@ public partial class ThemedTitleBar : UserControl
                 }
                 else
                 {
-                    LinuxCloseBtn.Background = new SolidColorBrush(Color.FromArgb(0x32, 0x88, 0x88, 0x88));
+                    LinuxCloseBtn.SetResourceReference(BackgroundProperty, "App.LinuxBtnBg");
                     LinuxCloseBtn.SetResourceReference(ForegroundProperty, "App.TitleBarText");
                 }
+                break;
+
+            case OsChromeStyle.KaliXfce:
+                KaliButtonsCluster.Visibility = Visibility.Visible;
+                KaliMinBtn.Visibility = minVis;
+                KaliMaxBtn.Visibility = maxVis;
+                TitleCluster.HorizontalAlignment = HorizontalAlignment.Left;
+                TitleCluster.Margin = new Thickness(12, 0, 110, 0);
                 break;
 
             default:

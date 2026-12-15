@@ -15,18 +15,19 @@ namespace JustDownIt.Tests.Polish;
 public sealed class OsThemeStudioTests
 {
     [Fact]
-    public void BuiltInPresets_ContainsAll22OsAndStyleThemesWithDistinctChromes()
+    public void BuiltInPresets_ContainsAll24OsAndStyleThemesWithDistinctChromes()
     {
         var presets = AppearancePaletteBuilder.BuiltInPresets;
-        Assert.Equal(22, presets.Count);
-        Assert.Equal(22, presets.Select(static p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(24, presets.Count);
+        Assert.Equal(24, presets.Select(static p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
         var osSkins = presets.Where(static p => p.Category == "OS Skin").ToList();
         var styles = presets.Where(static p => p.Category == "Style").ToList();
-        Assert.Equal(12, osSkins.Count);
+        Assert.Equal(14, osSkins.Count);
         Assert.Equal(10, styles.Count);
 
         // Verify authentic OS chrome assignments
+        Assert.Equal(OsChromeStyle.Win10Fluent, AppearancePaletteBuilder.ResolvePreset("Win10").ChromeStyle);
         Assert.Equal(OsChromeStyle.WinXP, AppearancePaletteBuilder.ResolvePreset("WinXP").ChromeStyle);
         Assert.Equal(OsChromeStyle.WinXPOlive, AppearancePaletteBuilder.ResolvePreset("WinXPOlive").ChromeStyle);
         Assert.Equal(OsChromeStyle.WinXPRoyale, AppearancePaletteBuilder.ResolvePreset("WinXPRoyale").ChromeStyle);
@@ -38,6 +39,7 @@ public sealed class OsThemeStudioTests
         Assert.Equal(OsChromeStyle.GnomeAdwaita, AppearancePaletteBuilder.ResolvePreset("Adwaita").ChromeStyle);
         Assert.Equal(OsChromeStyle.KdeBreeze, AppearancePaletteBuilder.ResolvePreset("Breeze").ChromeStyle);
         Assert.Equal(OsChromeStyle.UbuntuYaru, AppearancePaletteBuilder.ResolvePreset("UbuntuYaru").ChromeStyle);
+        Assert.Equal(OsChromeStyle.KaliXfce, AppearancePaletteBuilder.ResolvePreset("KaliLinux").ChromeStyle);
 
         // Verify razor-sharp 0px corners on Win8 Metro and Win98 Classic survive NormalizeAppearance
         var metroNorm = ThemeManagerService.NormalizeAppearance(new PortableSettings
@@ -121,12 +123,23 @@ public sealed class OsThemeStudioTests
                         new FakeStartupRegistry(),
                         new FakeClipboardMonitor());
 
-                    Assert.Equal(22, vm.FilteredThemePresets.Count);
+                    Assert.Equal(24, vm.FilteredThemePresets.Count);
                     Assert.NotNull(vm.LiveThemePreview);
 
-                    // Filter to OS skins only (12)
+                    // Filter to OS skins only (14)
                     vm.SetThemeCategoryFilterCommand.Execute("OS Skin");
-                    Assert.Equal(12, vm.FilteredThemePresets.Count);
+                    Assert.Equal(14, vm.FilteredThemePresets.Count);
+
+                    // Selecting Windows 10 & Kali Linux updates LiveThemePreview cleanly
+                    vm.SelectedThemePreset = "Win10";
+                    Assert.Equal(OsChromeStyle.Win10Fluent, vm.LiveThemePreview!.Palette.ChromeStyle);
+                    var previewWin10 = new ThemePreviewCard { PreviewData = vm.LiveThemePreview };
+                    Assert.NotNull(previewWin10.PreviewData);
+
+                    vm.SelectedThemePreset = "KaliLinux";
+                    Assert.Equal(OsChromeStyle.KaliXfce, vm.LiveThemePreview!.Palette.ChromeStyle);
+                    var previewKali = new ThemePreviewCard { PreviewData = vm.LiveThemePreview };
+                    Assert.NotNull(previewKali.PreviewData);
 
                     // Selecting macOS Aqua via ComboBox property updates LiveThemePreview immediately
                     vm.SelectedThemePreset = "MacOsAqua";

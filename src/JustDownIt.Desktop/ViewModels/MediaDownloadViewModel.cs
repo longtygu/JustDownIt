@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JustDownIt.Core.Abstractions;
@@ -114,6 +115,11 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     private string? _preferredPreset;
     private string? _resolvedStreamUrl;
     private string? _resolvedReferer;
+    private const int MaxGraphSamples = 40;
+    private readonly List<double> _speedSamples = [];
+    private double _peakSpeedBytesPerSecond;
+    private bool _detachedToBackground;
+    private bool _isDisposed;
     private CancellationTokenSource? _probeCts;
     private CancellationTokenSource? _downloadCts;
 
@@ -150,12 +156,14 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowProgressBar))]
+    [NotifyPropertyChangedFor(nameof(ShowLiveTelemetryPanel))]
     [NotifyPropertyChangedFor(nameof(CanDownload))]
     [NotifyPropertyChangedFor(nameof(DownloadButtonText))]
     private bool _isDownloading;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowProgressBar))]
+    [NotifyPropertyChangedFor(nameof(ShowLiveTelemetryPanel))]
     [NotifyPropertyChangedFor(nameof(CanDownload))]
     [NotifyPropertyChangedFor(nameof(DownloadButtonText))]
     private bool _isInstallingTools;
@@ -167,10 +175,30 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     private bool _isFfmpegMissing;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLiveTelemetryPanel))]
+    [NotifyPropertyChangedFor(nameof(ProgressPercentDisplay))]
     private double _downloadProgressPercent;
 
     [ObservableProperty]
     private bool _isProgressIndeterminate;
+
+    [ObservableProperty]
+    private string _currentSpeedDisplay = "0 B/s";
+
+    [ObservableProperty]
+    private string _peakSpeedDisplay = "0 B/s";
+
+    [ObservableProperty]
+    private string _downloadedSizeDisplay = "0 B";
+
+    [ObservableProperty]
+    private string _etaDisplay = "--:--";
+
+    [ObservableProperty]
+    private PointCollection _speedGraphPoints = [];
+
+    [ObservableProperty]
+    private PointCollection _speedGraphAreaPoints = [];
 
     [ObservableProperty]
     private string? _statusMessage;
@@ -201,11 +229,14 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
     public bool HasMediaThumbnail => !string.IsNullOrWhiteSpace(MediaThumbnailUrl);
     public bool ShowProgressBar => IsBusy || IsDownloading || IsInstallingTools;
+    public bool ShowLiveTelemetryPanel => IsDownloading || IsInstallingTools || DownloadProgressPercent > 0;
     public bool CanDownload => !IsDownloading && !IsInstallingTools;
+    public string ProgressPercentDisplay => $"{DownloadProgressPercent.ToString("0.0", CultureInfo.InvariantCulture)}%";
     public string CopyErrorButtonText => ErrorCopied ? "Đã chép ✓" : "Sao chép lỗi";
     public string DownloadButtonText => IsInstallingTools
         ? "Đang cài công cụ..."
         : (IsDownloading ? "Đang tải..." : "Tải xuống");
+    public bool IsDetachedToBackground => _detachedToBackground;
 
     partial void OnErrorMessageChanged(string? value)
     {
@@ -242,6 +273,7 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     }
 
     public event EventHandler<bool>? CloseRequested;
+    public event EventHandler? MinimizeToMainRequested;
     public event EventHandler? DownloadsListChanged;
 
     public void RefreshToolAvailability()
@@ -498,8 +530,10 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();
-        _downloadCts = new CancellationTokenSource();
-        var ct = _downloadCts.Token;
+        var ownCts = new CancellationTokenSource();
+        _downloadCts = ownCts;
+        _detachedToBackground = false;
+        var ct = ownCts.Token;
 
         ErrorMessage = null;
         if (!await EnsureYtDlpReadyAsync(ct))
@@ -516,6 +550,15 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
             return;
         }
 
+        _speedSamples.Clear();
+        _peakSpeedBytesPerSecond = 0;
+        SpeedGraphPoints = [];
+        SpeedGraphAreaPoints = [];
+        CurrentSpeedDisplay = "0 B/s";
+        PeakSpeedDisplay = "0 B/s";
+        DownloadedSizeDisplay = "0 B";
+        EtaDisplay = "--:--";
+
         IsDownloading = true;
         IsBusy = true;
         DownloadProgressPercent = 0;
@@ -525,15 +568,41 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
         var notifiedStarted = false;
         var progress = new Progress<MediaProgressUpdate>(update =>
         {
+            if (_isDisposed)
+            {
+                return;
+            }
+
             IsProgressIndeterminate = false;
             DownloadProgressPercent = Math.Clamp(update.Percent, 0, 100);
             var speedText = update.SpeedBytesPerSecond > 0
                 ? DownloadRowViewModel.FormatSpeed(update.SpeedBytesPerSecond)
-                : "...";
+                : "0 B/s";
+            if (update.SpeedBytesPerSecond > _peakSpeedBytesPerSecond)
+            {
+                _peakSpeedBytesPerSecond = update.SpeedBytesPerSecond;
+            }
+
+            CurrentSpeedDisplay = speedText;
+            PeakSpeedDisplay = DownloadRowViewModel.FormatSpeed(_peakSpeedBytesPerSecond);
+
+            if (update.TotalBytes is > 0 && update.DownloadedBytes is >= 0)
+            {
+                DownloadedSizeDisplay = $"{DownloadRowViewModel.FormatBytes(update.DownloadedBytes.Value)} / {DownloadRowViewModel.FormatBytes(update.TotalBytes.Value)}";
+            }
+            else if (update.DownloadedBytes is > 0)
+            {
+                DownloadedSizeDisplay = DownloadRowViewModel.FormatBytes(update.DownloadedBytes.Value);
+            }
+
             var etaText = update.Eta.HasValue
-                ? update.Eta.Value.ToString(@"mm\:ss", CultureInfo.InvariantCulture)
+                ? (update.Eta.Value.TotalHours >= 1
+                    ? update.Eta.Value.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+                    : update.Eta.Value.ToString(@"mm\:ss", CultureInfo.InvariantCulture))
                 : "--:--";
+            EtaDisplay = etaText;
             StatusMessage = $"Đang tải: {update.Percent:0.0}% · {speedText} · ETA {etaText}";
+            AppendSpeedGraphSample(update.SpeedBytesPerSecond);
 
             if (!notifiedStarted)
             {
@@ -576,9 +645,21 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
             DownloadsListChanged?.Invoke(this, EventArgs.Empty);
 
+            if (_isDisposed)
+            {
+                return;
+            }
+
             if (result.Status == DownloadStatus.Completed)
             {
                 DownloadProgressPercent = 100;
+                CurrentSpeedDisplay = "0 B/s";
+                EtaDisplay = "00:00";
+                if (result.TotalBytes > 0)
+                {
+                    DownloadedSizeDisplay = $"{DownloadRowViewModel.FormatBytes(result.TotalBytes)} / {DownloadRowViewModel.FormatBytes(result.TotalBytes)}";
+                }
+
                 StatusMessage = $"Hoàn tất: {result.Filename}";
                 CloseRequested?.Invoke(this, true);
                 return;
@@ -598,24 +679,96 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = "Đã hủy tải xuống.";
+            if (!_isDisposed)
+            {
+                StatusMessage = "Đã hủy tải xuống.";
+            }
         }
         catch (Exception ex)
         {
-            ErrorMessage = ex.Message;
-            StatusMessage = "Tải thất bại.";
+            if (!_isDisposed)
+            {
+                ErrorMessage = ex.Message;
+                StatusMessage = "Tải thất bại.";
+            }
         }
         finally
         {
-            IsDownloading = false;
-            IsBusy = false;
-            IsProgressIndeterminate = false;
+            if (!_isDisposed)
+            {
+                IsDownloading = false;
+                IsBusy = false;
+                IsProgressIndeterminate = false;
+            }
+
+            if (ReferenceEquals(_downloadCts, ownCts))
+            {
+                _downloadCts = null;
+            }
+
+            ownCts.Dispose();
+        }
+    }
+
+    private void AppendSpeedGraphSample(double speedBytesPerSecond)
+    {
+        _speedSamples.Add(Math.Max(0, speedBytesPerSecond));
+        if (_speedSamples.Count > MaxGraphSamples)
+        {
+            _speedSamples.RemoveAt(0);
+        }
+
+        var maxSpeed = Math.Max(1024.0, _speedSamples.Max());
+        const double width = 300.0;
+        const double height = 56.0;
+
+        var points = new PointCollection(_speedSamples.Count);
+        var areaPoints = new PointCollection(_speedSamples.Count + 2)
+        {
+            new(0, height)
+        };
+        var stepX = _speedSamples.Count > 1 ? width / (_speedSamples.Count - 1) : width;
+
+        for (var i = 0; i < _speedSamples.Count; i++)
+        {
+            var x = i * stepX;
+            var y = height - Math.Clamp((_speedSamples[i] / maxSpeed) * (height - 6.0), 0.0, height - 6.0) - 3.0;
+            var pt = new Point(x, y);
+            points.Add(pt);
+            areaPoints.Add(pt);
+        }
+
+        if (points.Count > 0)
+        {
+            areaPoints.Add(new Point(points[^1].X, height));
+        }
+
+        points.Freeze();
+        areaPoints.Freeze();
+        SpeedGraphPoints = points;
+        SpeedGraphAreaPoints = areaPoints;
+    }
+
+    [RelayCommand]
+    private void MinimizeToMain()
+    {
+        _detachedToBackground = true;
+        MinimizeToMainRequested?.Invoke(this, EventArgs.Empty);
+        CloseRequested?.Invoke(this, false);
+    }
+
+    public void DetachActiveDownloadOnClose()
+    {
+        if (IsDownloading || IsInstallingTools)
+        {
+            _detachedToBackground = true;
         }
     }
 
     [RelayCommand]
     private void Cancel()
     {
+        _detachedToBackground = false;
         _probeCts?.Cancel();
         _downloadCts?.Cancel();
         CloseRequested?.Invoke(this, false);
@@ -623,11 +776,18 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
     public void Dispose()
     {
+        _isDisposed = true;
         _probeCts?.Cancel();
         _probeCts?.Dispose();
         _probeCts = null;
-        _downloadCts?.Cancel();
-        _downloadCts?.Dispose();
+
+        // If minimized/closed to main window while downloading, let yt-dlp keep running cleanly in background.
+        if (!_detachedToBackground)
+        {
+            _downloadCts?.Cancel();
+            _downloadCts?.Dispose();
+        }
+
         _downloadCts = null;
     }
 }

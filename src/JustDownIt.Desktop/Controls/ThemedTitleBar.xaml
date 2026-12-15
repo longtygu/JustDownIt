@@ -29,10 +29,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.TitleBarBtnHover}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#3CFFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.TitleBarBtnPressed}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -190,6 +190,73 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Kali Linux XFCE tactical square-rounded button -->
+        <Style x:Key="KaliCaptionBtn" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource App.TitleBarText}" />
+            <Setter Property="Background" Value="{DynamicResource App.KaliBtnBg}" />
+            <Setter Property="BorderBrush" Value="#48367BF0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                CornerRadius="4"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF367BF0" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF00C2FF" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF2563EB" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="KaliCloseBtn" TargetType="Button" BasedOn="{StaticResource KaliCaptionBtn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                CornerRadius="4"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFE11D48" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFFB7185" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFBE123C" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Blinking / pulsing update badge button next to app title -->
         <Style x:Key="UpdateBannerPillStyle" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
@@ -373,9 +440,21 @@
                         VerticalAlignment="Center"
                         Margin="0,0,10,0"
                         Visibility="Collapsed">
-                <Button x:Name="LinuxMinBtn" Style="{StaticResource LinuxCircleBtn}" Background="#24FFFFFF" Content="–" Click="OnMinimizeClicked" ToolTip="Minimize" />
-                <Button x:Name="LinuxMaxBtn" Style="{StaticResource LinuxCircleBtn}" Background="#24FFFFFF" Content="□" Click="OnMaximizeClicked" ToolTip="Maximize" />
-                <Button x:Name="LinuxCloseBtn" Style="{StaticResource LinuxCircleBtn}" Background="#30FFFFFF" Content="×" Click="OnCloseClicked" ToolTip="Close" />
+                <Button x:Name="LinuxMinBtn" Style="{StaticResource LinuxCircleBtn}" Background="{DynamicResource App.LinuxBtnBg}" Content="–" Click="OnMinimizeClicked" ToolTip="Minimize" />
+                <Button x:Name="LinuxMaxBtn" Style="{StaticResource LinuxCircleBtn}" Background="{DynamicResource App.LinuxBtnBg}" Content="□" Click="OnMaximizeClicked" ToolTip="Maximize" />
+                <Button x:Name="LinuxCloseBtn" Style="{StaticResource LinuxCircleBtn}" Background="{DynamicResource App.LinuxBtnBg}" Content="×" Click="OnCloseClicked" ToolTip="Close" />
+            </StackPanel>
+
+            <!-- Right Kali Linux XFCE tactical buttons -->
+            <StackPanel x:Name="KaliButtonsCluster"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,8,0"
+                        Visibility="Collapsed">
+                <Button x:Name="KaliMinBtn" Style="{StaticResource KaliCaptionBtn}" Content="–" Click="OnMinimizeClicked" ToolTip="Minimize" />
+                <Button x:Name="KaliMaxBtn" Style="{StaticResource KaliCaptionBtn}" Content="□" Click="OnMaximizeClicked" ToolTip="Maximize" />
+                <Button x:Name="KaliCloseBtn" Style="{StaticResource KaliCloseBtn}" Content="×" Click="OnCloseClicked" ToolTip="Close" />
             </StackPanel>
         </Grid>
     </Border>

@@ -63,18 +63,27 @@ public partial class ThemePreviewCard : UserControl
 
         ChromeBadgeText.Text = snap.ChromeBadgeLabel;
 
-        var frameRadius = p.ChromeStyle is OsChromeStyle.Win8Metro or OsChromeStyle.Win98Classic ? 0.0 : Math.Min(10.0, Math.Max(4.0, snap.CardCornerRadius));
+        var frameRadius = p.ChromeStyle is OsChromeStyle.Win8Metro or OsChromeStyle.Win98Classic or OsChromeStyle.Win10Fluent
+            ? 0.0
+            : Math.Min(10.0, Math.Max(4.0, snap.CardCornerRadius));
         var cardRad = new CornerRadius(Math.Min(10.0, snap.CardCornerRadius));
         var btnRad = new CornerRadius(Math.Min(8.0, snap.ButtonCornerRadius));
 
         MiniWindowFrame.Background = winSurf;
-        MiniWindowFrame.BorderBrush = p.ChromeStyle == OsChromeStyle.Win98Classic ? new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80)) : border;
+        MiniWindowFrame.BorderBrush = p.ChromeStyle switch
+        {
+            OsChromeStyle.Win98Classic => new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80)),
+            OsChromeStyle.Win10Fluent or OsChromeStyle.KaliXfce => accent,
+            _ => border
+        };
         MiniWindowFrame.BorderThickness = p.HasClassicBevel ? new Thickness(2) : new Thickness(1);
         MiniWindowFrame.CornerRadius = new CornerRadius(frameRadius);
 
         MiniTitleBar.Background = titleBg;
-        MiniTitleBar.BorderBrush = p.ChromeStyle == OsChromeStyle.KdeBreeze ? accent : border;
-        MiniTitleBar.BorderThickness = p.ChromeStyle == OsChromeStyle.KdeBreeze ? new Thickness(0, 0, 0, 2) : new Thickness(0, 0, 0, 1);
+        MiniTitleBar.BorderBrush = p.ChromeStyle is OsChromeStyle.KdeBreeze or OsChromeStyle.KaliXfce ? accent : border;
+        MiniTitleBar.BorderThickness = p.ChromeStyle is OsChromeStyle.KdeBreeze or OsChromeStyle.KaliXfce
+            ? new Thickness(0, 0, 0, 2)
+            : new Thickness(0, 0, 0, 1);
         MiniTitleText.Foreground = titleText;
         MiniGloss.Visibility = p.HasGlossHighlight ? Visibility.Visible : Visibility.Collapsed;
 
@@ -85,6 +94,7 @@ public partial class ThemePreviewCard : UserControl
         MiniAeroBtns.Visibility = Visibility.Collapsed;
         MiniWin98Btns.Visibility = Visibility.Collapsed;
         MiniLinuxBtns.Visibility = Visibility.Collapsed;
+        MiniKaliBtns.Visibility = Visibility.Collapsed;
 
         switch (p.ChromeStyle)
         {
@@ -127,6 +137,8 @@ public partial class ThemePreviewCard : UserControl
             case OsChromeStyle.Win7Aero:
                 MiniAeroBtns.Visibility = Visibility.Visible;
                 MiniTitleCluster.HorizontalAlignment = HorizontalAlignment.Left;
+                MiniAeroMin.Foreground = titleText;
+                MiniAeroMax.Foreground = titleText;
                 break;
 
             case OsChromeStyle.Win98Classic:
@@ -138,9 +150,30 @@ public partial class ThemePreviewCard : UserControl
             case OsChromeStyle.UbuntuYaru:
                 MiniLinuxBtns.Visibility = Visibility.Visible;
                 MiniTitleCluster.HorizontalAlignment = HorizontalAlignment.Center;
-                MiniLinuxClose.Background = p.ChromeStyle == OsChromeStyle.UbuntuYaru
-                    ? new SolidColorBrush(Color.FromRgb(0xE9, 0x54, 0x20))
-                    : new SolidColorBrush(Color.FromArgb(0x45, 0x99, 0x99, 0x99));
+                var linuxIsLight = ThemeManagerService.GetContrastForegroundColor(p.EffectiveTitleBarStart) != Colors.White;
+                MiniLinuxMin.Background = new SolidColorBrush(linuxIsLight
+                    ? Color.FromArgb(0x1C, 0x00, 0x00, 0x00)
+                    : Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
+                MiniLinuxMinText.Foreground = titleText;
+                if (p.ChromeStyle == OsChromeStyle.UbuntuYaru)
+                {
+                    MiniLinuxClose.Background = new SolidColorBrush(Color.FromRgb(0xE9, 0x54, 0x20));
+                    MiniLinuxCloseText.Foreground = Brushes.White;
+                }
+                else
+                {
+                    MiniLinuxClose.Background = new SolidColorBrush(linuxIsLight
+                        ? Color.FromArgb(0x22, 0x00, 0x00, 0x00)
+                        : Color.FromArgb(0x36, 0xFF, 0xFF, 0xFF));
+                    MiniLinuxCloseText.Foreground = titleText;
+                }
+                break;
+
+            case OsChromeStyle.KaliXfce:
+                MiniKaliBtns.Visibility = Visibility.Visible;
+                MiniTitleCluster.HorizontalAlignment = HorizontalAlignment.Left;
+                MiniKaliMinText.Foreground = titleText;
+                MiniKaliMaxText.Foreground = titleText;
                 break;
 
             default:
@@ -156,6 +189,7 @@ public partial class ThemePreviewCard : UserControl
         MiniToolbar.BorderBrush = border;
         MiniAddBtn.Background = accent;
         MiniAddBtn.CornerRadius = btnRad;
+        MiniAddBtnText.Foreground = new SolidColorBrush(ThemeManagerService.GetContrastForegroundColor(p.Accent));
         MiniStartBtn.CornerRadius = btnRad;
         MiniPauseBtn.CornerRadius = btnRad;
         MiniSearchBox.Background = card;

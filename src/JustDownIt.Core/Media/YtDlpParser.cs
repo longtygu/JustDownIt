@@ -8,7 +8,7 @@ namespace JustDownIt.Core.Media;
 public static partial class YtDlpParser
 {
     [GeneratedRegex(
-        @"^\[download\]\s+(?<pct>\d+(?:\.\d+)?)%\s+of\s+~?\s*(?<total>\d+(?:\.\d+)?)(?<tunit>[KMGTP]?i?B)\s+at\s+(?:(?<speed>\d+(?:\.\d+)?)(?<sunit>[KMGTP]?i?B)/s|Unknown\s*B/s)(?:\s+ETA\s+(?:(?<eta>\d{2}:\d{2}(?::\d{2})?)|Unknown))?",
+        @"^\[download\]\s+(?<pct>\d+(?:\.\d+)?)%\s+of\s+~?\s*(?<total>\d+(?:\.\d+)?)(?<tunit>[KMGTP]?i?B)(?:\s+in\s+\d{2}:\d{2}(?::\d{2})?)?\s+at\s+(?:(?<speed>\d+(?:\.\d+)?)(?<sunit>[KMGTP]?i?B)/s|Unknown\s*B/s)(?:\s+ETA\s+(?:(?<eta>\d{2}:\d{2}(?::\d{2})?)|Unknown))?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex ProgressRegex();
 

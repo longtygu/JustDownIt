@@ -94,9 +94,9 @@
                             <!-- Right Win7 Aero Glass Pill -->
                             <Border x:Name="MiniAeroBtns" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,6,0" CornerRadius="0,0,4,4" BorderBrush="#AAFFFFFF" BorderThickness="1,0,1,1" Background="#38FFFFFF" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="—" FontSize="8" Foreground="White" Padding="6,2" />
+                                    <TextBlock x:Name="MiniAeroMin" Text="—" FontSize="8" Foreground="White" Padding="6,2" />
                                     <Border Width="1" Background="#55FFFFFF" />
-                                    <TextBlock Text="□" FontSize="8" Foreground="White" Padding="6,2" />
+                                    <TextBlock x:Name="MiniAeroMax" Text="□" FontSize="8" Foreground="White" Padding="6,2" />
                                     <Border Width="1" Background="#55FFFFFF" />
                                     <Border Background="#D8C9382B" Padding="9,2" CornerRadius="0,0,3,0">
                                         <TextBlock Text="×" FontSize="9" Foreground="White" FontWeight="Bold" />
@@ -125,10 +125,23 @@
 
                             <!-- Right Linux Adwaita / Ubuntu circular buttons -->
                             <StackPanel x:Name="MiniLinuxBtns" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0" Visibility="Collapsed">
-                                <Border Width="15" Height="15" CornerRadius="8" Background="#26FFFFFF" Margin="4,0,0,0">
-                                    <TextBlock Text="–" FontSize="9" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border x:Name="MiniLinuxMin" Width="15" Height="15" CornerRadius="8" Background="#26FFFFFF" Margin="4,0,0,0">
+                                    <TextBlock x:Name="MiniLinuxMinText" Text="–" FontSize="9" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <Border x:Name="MiniLinuxClose" Width="15" Height="15" CornerRadius="8" Background="#FFE95420" Margin="4,0,0,0">
+                                    <TextBlock x:Name="MiniLinuxCloseText" Text="×" FontSize="9" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Right Kali Linux XFCE tactical buttons -->
+                            <StackPanel x:Name="MiniKaliBtns" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed">
+                                <Border Width="15" Height="14" CornerRadius="3" Background="#36367BF0" BorderBrush="#66367BF0" BorderThickness="1" Margin="3,0,0,0">
+                                    <TextBlock x:Name="MiniKaliMinText" Text="–" FontSize="8.5" Foreground="#E6F0FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <Border Width="15" Height="14" CornerRadius="3" Background="#36367BF0" BorderBrush="#66367BF0" BorderThickness="1" Margin="3,0,0,0">
+                                    <TextBlock x:Name="MiniKaliMaxText" Text="□" FontSize="8" Foreground="#E6F0FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <Border Width="15" Height="14" CornerRadius="3" Background="#CCE11D48" BorderBrush="#FFFB7185" BorderThickness="1" Margin="3,0,0,0">
                                     <TextBlock Text="×" FontSize="9" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </StackPanel>
@@ -145,7 +158,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border x:Name="MiniAddBtn" Padding="7,2" Margin="0,0,4,0">
-                                    <TextBlock Text="+ Thêm URL" FontSize="9.5" FontWeight="SemiBold" Foreground="White" />
+                                    <TextBlock x:Name="MiniAddBtnText" Text="+ Thêm URL" FontSize="9.5" FontWeight="SemiBold" Foreground="White" />
                                 </Border>
                                 <Border x:Name="MiniStartBtn" Background="#FF16A34A" Padding="5,2" Margin="0,0,3,0">
                                     <TextBlock Text="▶" FontSize="8.5" Foreground="White" />

@@ -6,6 +6,10 @@ public interface IMediaEngine
 {
     bool IsYtDlpAvailable { get; }
     bool IsFfmpegAvailable { get; }
+    event EventHandler<DownloadProgressSnapshot>? MediaProgressUpdated { add { } remove { } }
+    IReadOnlyList<DownloadProgressSnapshot> GetActiveMediaDownloads() => [];
+    bool CancelActiveMediaDownload(string downloadId) => false;
+    void CancelAllActiveMediaDownloads() { }
     Task<MediaInfo> ProbeFormatsAsync(string url, CancellationToken ct = default);
     Task<MediaInfo> ProbeFormatsAsync(
         string url,

@@ -19,6 +19,7 @@ public partial class MediaDownloadDialog : AppFluentWindow
 
         _viewModel.CloseRequested += OnCloseRequested;
         SourceInitialized += (_, _) => themeManager.ApplyToWindow(this);
+        Closing += (_, _) => _viewModel.DetachActiveDownloadOnClose();
         Closed += (_, _) =>
         {
             _viewModel.CloseRequested -= OnCloseRequested;

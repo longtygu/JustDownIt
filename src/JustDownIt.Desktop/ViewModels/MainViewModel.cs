@@ -30,6 +30,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly MiniWidgetViewModel _miniWidgetViewModel;
     private readonly Action<Action> _uiDispatcher;
     private readonly ITorrentEngine? _torrentEngine;
+    private readonly IMediaEngine? _mediaEngine;
     private readonly IHttpPartPreviewServer? _partPreviewServer;
     private readonly ILocalizationService _localization;
     private readonly PortableSettingsStore? _settingsStore;
@@ -37,6 +38,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly List<double> _rawSpeedSamples = [];
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private readonly ConcurrentDictionary<string, byte> _pendingDeletionIds = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DownloadProgressSnapshot> _liveMediaSnapshots = new(StringComparer.Ordinal);
+    private long _lastMediaSyncRequestTick;
     private HashSet<string> _lastActiveDownloadIds = new(StringComparer.Ordinal);
     private long _lastAutoWorkloadRefreshTick;
     private bool _syncingFilters;
@@ -340,7 +343,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ITorrentEngine? torrentEngine = null,
         ILocalizationService? localizationService = null,
         PortableSettingsStore? settingsStore = null,
-        IHttpPartPreviewServer? partPreviewServer = null)
+        IHttpPartPreviewServer? partPreviewServer = null,
+        IMediaEngine? mediaEngine = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _downloadRepository = downloadRepository ?? throw new ArgumentNullException(nameof(downloadRepository));
@@ -353,6 +357,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _miniWidgetViewModel = miniWidgetViewModel ?? throw new ArgumentNullException(nameof(miniWidgetViewModel));
         _uiDispatcher = uiDispatcher ?? DefaultWpfDispatch;
         _torrentEngine = torrentEngine;
+        _mediaEngine = mediaEngine;
         _partPreviewServer = partPreviewServer;
         _localization = localizationService ?? LocalizationManager.Instance;
         _settingsStore = settingsStore;
@@ -412,6 +417,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _torrentEngine.TorrentProgressUpdated += OnTorrentProgressUpdated;
         }
+
+        if (_mediaEngine is not null)
+        {
+            _mediaEngine.MediaProgressUpdated += OnMediaProgressUpdated;
+        }
     }
 
     public ObservableCollection<DownloadRowViewModel> AllDownloads { get; } = [];
@@ -436,7 +446,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var items = await _downloadRepository.GetAllAsync(ct).ConfigureAwait(false);
             var queues = await _queueRepository.GetAllAsync(ct).ConfigureAwait(false);
-            var activeSnapshots = _engine.GetActiveSnapshots();
+            var activeSnapshots = _engine.GetActiveSnapshots().ToList();
+            if (_mediaEngine is not null)
+            {
+                activeSnapshots.AddRange(_mediaEngine.GetActiveMediaDownloads());
+            }
 
             _uiDispatcher(() =>
             {
@@ -757,11 +771,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     internal void ApplySnapshotOnUi(EngineSnapshot snapshot)
     {
-        AggregateSpeedDisplay = snapshot.AggregateSpeedBytesPerSecond > 0
-            ? DownloadRowViewModel.FormatSpeed(snapshot.AggregateSpeedBytesPerSecond)
+        var mediaSnapshots = _liveMediaSnapshots.Values.ToList();
+        var combinedItems = new List<DownloadProgressSnapshot>(snapshot.Items.Count + mediaSnapshots.Count);
+        combinedItems.AddRange(snapshot.Items);
+        combinedItems.AddRange(mediaSnapshots);
+
+        var combinedSpeed = snapshot.AggregateSpeedBytesPerSecond + mediaSnapshots.Sum(static s => s.SpeedBytesPerSecond);
+        var combinedActiveCount = snapshot.ActiveDownloadCount + mediaSnapshots.Count;
+
+        AggregateSpeedDisplay = combinedSpeed > 0
+            ? DownloadRowViewModel.FormatSpeed(combinedSpeed)
             : "0 B/s";
 
-        _miniWidgetViewModel.UpdateFromSnapshot(snapshot, _ecoPowerService.CurrentProfile);
+        var mergedEngineSnapshot = mediaSnapshots.Count > 0
+            ? new EngineSnapshot(combinedActiveCount, combinedSpeed, combinedItems)
+            : snapshot;
+        _miniWidgetViewModel.UpdateFromSnapshot(mergedEngineSnapshot, _ecoPowerService.CurrentProfile);
 
         var activeIds = new HashSet<string>(StringComparer.Ordinal);
         long totalBytes = 0;
@@ -769,7 +794,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var hasMissingActiveRow = false;
         var statusChanged = false;
 
-        foreach (var snap in snapshot.Items)
+        foreach (var snap in combinedItems)
         {
             activeIds.Add(snap.DownloadId);
             if (snap.TotalBytes > 0)
@@ -797,7 +822,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var hadInactiveTransition = _lastActiveDownloadIds.Any(id => !activeIds.Contains(id));
         _lastActiveDownloadIds = activeIds;
 
-        if (snapshot.ActiveDownloadCount > 0)
+        if (combinedActiveCount > 0)
         {
             if (totalBytes > 0)
             {
@@ -812,14 +837,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             if (hasMissingActiveRow || hadInactiveTransition)
             {
-                _ = SyncNonActiveRowsFromRepositoryAsync(activeIds, snapshot.Items);
+                _ = SyncNonActiveRowsFromRepositoryAsync(activeIds, combinedItems);
             }
         }
         else
         {
             TaskbarProgressState = TaskbarItemProgressState.None;
             TaskbarProgressValue = 0;
-            _ = SyncNonActiveRowsFromRepositoryAsync(activeIds, snapshot.Items);
+            _ = SyncNonActiveRowsFromRepositoryAsync(activeIds, combinedItems);
         }
 
         if (statusChanged)
@@ -844,7 +869,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (!_ecoPowerService.IsBackgroundMode && IsInspectorExpanded)
         {
-            UpdateSpeedGraph(snapshot.AggregateSpeedBytesPerSecond);
+            UpdateSpeedGraph(combinedSpeed);
         }
     }
 
@@ -968,6 +993,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             areaPoints.Add(new Point(points[^1].X, height));
         }
 
+        points.Freeze();
+        areaPoints.Freeze();
         SpeedGraphPoints = points;
         SpeedGraphAreaPoints = areaPoints;
     }
@@ -1086,6 +1113,113 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 row.ApplyTorrentSnapshot(snapshot);
             }
         });
+    }
+
+    private void OnMediaProgressUpdated(object? sender, DownloadProgressSnapshot snapshot)
+    {
+        var isActive = snapshot.Status is DownloadStatus.Downloading or DownloadStatus.Probing or DownloadStatus.PostProcessing;
+        if (isActive)
+        {
+            _liveMediaSnapshots[snapshot.DownloadId] = snapshot;
+        }
+        else
+        {
+            _liveMediaSnapshots.TryRemove(snapshot.DownloadId, out _);
+        }
+
+        _uiDispatcher(() => ApplyMediaSnapshotOnUi(snapshot, isActive));
+    }
+
+    private void ApplyMediaSnapshotOnUi(DownloadProgressSnapshot snapshot, bool isActive)
+    {
+        var row = AllDownloads.FirstOrDefault(r => string.Equals(r.Id, snapshot.DownloadId, StringComparison.Ordinal));
+        var statusChanged = false;
+        if (row is not null)
+        {
+            var prevStatus = row.Status;
+            row.ApplySnapshot(snapshot);
+            statusChanged = prevStatus != row.Status;
+            if (statusChanged && !isActive)
+            {
+                if (snapshot.Status == DownloadStatus.Completed)
+                {
+                    _notifications.ShowDownloadCompleted(snapshot.Filename, row.FinalPath);
+                }
+                else if (snapshot.Status == DownloadStatus.Failed)
+                {
+                    _notifications.ShowDownloadFailed(snapshot.Filename, snapshot.ErrorMessage ?? "Media download failed.");
+                }
+            }
+        }
+        else
+        {
+            var now = Environment.TickCount64;
+            if (now - _lastMediaSyncRequestTick >= 250 || !isActive)
+            {
+                _lastMediaSyncRequestTick = now;
+                var liveList = _engine.GetActiveSnapshots().Concat(_liveMediaSnapshots.Values).ToList();
+                var activeIds = liveList.Select(static s => s.DownloadId).ToHashSet(StringComparer.Ordinal);
+                _ = SyncNonActiveRowsFromRepositoryAsync(activeIds, liveList);
+            }
+        }
+
+        var engineActive = _engine.GetActiveSnapshots();
+        var mediaActive = _liveMediaSnapshots.Values.ToList();
+        var combinedItems = engineActive.Concat(mediaActive).ToList();
+        var combinedSpeed = combinedItems.Sum(static s => s.SpeedBytesPerSecond);
+        var combinedActiveCount = combinedItems.Count;
+
+        AggregateSpeedDisplay = combinedSpeed > 0
+            ? DownloadRowViewModel.FormatSpeed(combinedSpeed)
+            : "0 B/s";
+
+        _miniWidgetViewModel.UpdateFromSnapshot(
+            new EngineSnapshot(combinedActiveCount, combinedSpeed, combinedItems),
+            _ecoPowerService.CurrentProfile);
+
+        if (combinedActiveCount > 0)
+        {
+            long totalBytes = 0;
+            long downloadedBytes = 0;
+            foreach (var s in combinedItems)
+            {
+                if (s.TotalBytes > 0)
+                {
+                    totalBytes += s.TotalBytes;
+                    downloadedBytes += Math.Min(s.DownloadedBytes, s.TotalBytes);
+                }
+            }
+
+            if (totalBytes > 0)
+            {
+                TaskbarProgressState = TaskbarItemProgressState.Normal;
+                TaskbarProgressValue = Math.Clamp((double)downloadedBytes / totalBytes, 0.0, 1.0);
+            }
+            else
+            {
+                TaskbarProgressState = TaskbarItemProgressState.Indeterminate;
+                TaskbarProgressValue = 0;
+            }
+        }
+        else
+        {
+            TaskbarProgressState = TaskbarItemProgressState.None;
+            TaskbarProgressValue = 0;
+        }
+
+        if (statusChanged)
+        {
+            ApplyFilters();
+        }
+        else
+        {
+            UpdateFilterCounts();
+        }
+
+        if (!_ecoPowerService.IsBackgroundMode && IsInspectorExpanded)
+        {
+            UpdateSpeedGraph(combinedSpeed);
+        }
     }
 
     private void OnEcoPolicyChanged(object? sender, EcoPolicy policy)
@@ -1225,6 +1359,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     await _torrentEngine.PauseTorrentAsync(row.Id).ConfigureAwait(false);
                 }
+                else if (row.Protocol == DownloadProtocol.Media && _mediaEngine is not null)
+                {
+                    _mediaEngine.CancelActiveMediaDownload(row.Id);
+                }
                 else
                 {
                     await _engine.PauseAsync(row.Id).ConfigureAwait(false);
@@ -1245,6 +1383,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             await _engine.PauseAllAsync().ConfigureAwait(false);
+            _mediaEngine?.CancelAllActiveMediaDownloads();
 
             if (_torrentEngine is not null)
             {
@@ -1352,6 +1491,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (row.Protocol == DownloadProtocol.Torrent && _torrentEngine is not null)
                 {
                     await _torrentEngine.StopAndRemoveTorrentAsync(row.Id, deleteFiles: deleteFiles).ConfigureAwait(false);
+                }
+                else if (row.Protocol == DownloadProtocol.Media && _mediaEngine is not null)
+                {
+                    _mediaEngine.CancelActiveMediaDownload(row.Id);
+                    if (deleteFiles && !string.IsNullOrWhiteSpace(row.FinalPath) && File.Exists(row.FinalPath))
+                    {
+                        try
+                        {
+                            File.Delete(row.FinalPath);
+                        }
+                        catch (IOException)
+                        {
+                            // Ignore locked media file.
+                        }
+                    }
                 }
                 else
                 {
@@ -1585,6 +1739,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_torrentEngine is not null)
         {
             _torrentEngine.TorrentProgressUpdated -= OnTorrentProgressUpdated;
+        }
+
+        if (_mediaEngine is not null)
+        {
+            _mediaEngine.MediaProgressUpdated -= OnMediaProgressUpdated;
         }
 
         _snapshotThrottler.Dispose();

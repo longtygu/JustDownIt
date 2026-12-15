@@ -6,10 +6,10 @@
                           xmlns:loc="clr-namespace:JustDownIt.Desktop.Localization"
                           Title="{loc:Loc Media_Title}"
                           Icon="pack://application:,,,/Resources/AppIcon.ico"
-                          Width="720"
-                          Height="615"
-                          MinWidth="640"
-                          MinHeight="540"
+                          Width="770"
+                          Height="685"
+                          MinWidth="700"
+                          MinHeight="590"
                           WindowStartupLocation="CenterOwner"
                           ExtendsContentIntoTitleBar="True"
                           Background="{DynamicResource App.WindowBg}">
@@ -167,7 +167,7 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <!-- Error banner (selectable + 1-click Copy Error) & Live progress bar -->
+        <!-- Error banner (selectable + 1-click Copy Error) + Live Speed Chart & Download Status Bar -->
         <StackPanel Grid.Row="4" Margin="0,0,0,8">
             <Border Padding="10,7"
                     Margin="0,0,0,6"
@@ -204,18 +204,127 @@
                 </DockPanel>
             </Border>
 
-            <ProgressBar Height="6"
+            <!-- Live Speed Chart + Rich Progress Status Bar (always visible during active download/install) -->
+            <Border Padding="12,10"
+                    Margin="0,0,0,4"
+                    CornerRadius="9"
+                    Background="{DynamicResource App.CardBg}"
+                    BorderBrush="{DynamicResource App.CardBorder}"
+                    BorderThickness="1"
+                    Visibility="{Binding ShowLiveTelemetryPanel, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="312" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Live Speed Area Chart -->
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource App.GraphBg}"
+                            BorderBrush="{DynamicResource App.CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="6,5">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,3">
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding CurrentSpeedDisplay}"
+                                           FontSize="11.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource App.ProgressFillBrush}" />
+                                <TextBlock Text="Biểu đồ tốc độ tải"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource App.TextSecondary}" />
+                            </DockPanel>
+                            <Canvas Width="300" Height="56" ClipToBounds="True">
+                                <Line X1="0" Y1="14" X2="300" Y2="14" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
+                                <Line X1="0" Y1="28" X2="300" Y2="28" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
+                                <Line X1="0" Y1="42" X2="300" Y2="42" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
+                                <Polygon Points="{Binding SpeedGraphAreaPoints}" Fill="{DynamicResource App.GraphFill}" />
+                                <Polyline Points="{Binding SpeedGraphPoints}"
+                                          Stroke="{DynamicResource App.GraphStroke}"
+                                          StrokeThickness="2"
+                                          StrokeLineJoin="Round" />
+                            </Canvas>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Right: Rich Download Status Bar & Metrics -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <DockPanel Margin="0,0,0,5">
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="{Binding ProgressPercentDisplay}"
+                                       FontSize="13.5"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource App.AccentVividBrush}" />
+                            <TextBlock Text="Trạng thái tải xuống"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource App.TextPrimary}" />
+                        </DockPanel>
+                        <ProgressBar Height="9"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Value="{Binding DownloadProgressPercent, Mode=OneWay}"
+                                     IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}"
+                                     Margin="0,0,0,8" />
+                        <UniformGrid Columns="3">
+                            <StackPanel>
+                                <TextBlock Text="Dung lượng" FontSize="10.5" Foreground="{DynamicResource App.TextMuted}" />
+                                <TextBlock Text="{Binding DownloadedSizeDisplay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource App.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Tốc độ đỉnh" FontSize="10.5" Foreground="{DynamicResource App.TextMuted}" />
+                                <TextBlock Text="{Binding PeakSpeedDisplay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource App.ProgressFillBrush}" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Còn lại (ETA)" FontSize="10.5" Foreground="{DynamicResource App.TextMuted}" />
+                                <TextBlock Text="{Binding EtaDisplay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource App.TextPrimary}" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Compact probe progress bar when probing formats (before downloading) -->
+            <ProgressBar Height="5"
                          Minimum="0"
                          Maximum="100"
-                         Value="{Binding DownloadProgressPercent, Mode=OneWay}"
-                         IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}"
-                         Visibility="{Binding ShowProgressBar, Converter={StaticResource BoolToVisibilityConverter}}"
-                         Margin="0,0,0,4" />
+                         IsIndeterminate="True"
+                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"
+                         Margin="0,0,0,2">
+                <ProgressBar.Style>
+                    <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowLiveTelemetryPanel}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ProgressBar.Style>
+            </ProgressBar>
         </StackPanel>
 
-        <DockPanel Grid.Row="5">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <CheckBox Content="{loc:Loc Media_EmbedSubtitles}" IsChecked="{Binding EmbedSubtitles}" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <Grid Grid.Row="5">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                <CheckBox DockPanel.Dock="Right"
+                          Content="{loc:Loc Media_EmbedSubtitles}"
+                          IsChecked="{Binding EmbedSubtitles}"
+                          VerticalAlignment="Center"
+                          Margin="12,0,0,0" />
+                <TextBlock Text="{Binding StatusMessage}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource App.TextSecondary}"
+                           FontSize="{DynamicResource App.FontSize.Xs}"
+                           TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Style="{StaticResource ActionRedButtonStyle}"
                         Command="{Binding CancelCommand}"
                         MinHeight="38"
@@ -228,6 +337,18 @@
                         <TextBlock Text="{loc:Loc Common_Cancel}" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
+                <ui:Button Command="{Binding MinimizeToMainCommand}"
+                           Appearance="Secondary"
+                           MinHeight="38"
+                           Padding="14,8"
+                           FontSize="13.5"
+                           Margin="0,0,10,0"
+                           ToolTip="{loc:Loc Media_MinimizeToMainTooltip}">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="PanelLeftContract24" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="{loc:Loc Media_MinimizeToMain}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ui:Button>
                 <Button Style="{StaticResource ActionGreenButtonStyle}"
                         Command="{Binding DownloadCommand}"
                         IsEnabled="{Binding CanDownload}"
@@ -241,11 +362,6 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding StatusMessage}"
-                       VerticalAlignment="Center"
-                       Foreground="{DynamicResource App.TextSecondary}"
-                       TextWrapping="Wrap"
-                       Margin="0,0,12,0" />
-        </DockPanel>
+        </Grid>
     </Grid>
 </controls:AppFluentWindow>

@@ -343,9 +343,27 @@ public sealed class ThemeManagerService : IDisposable
         var titleBarBrush = BuildTitleBarBrush(palette);
         resources["App.TitleBarBg"] = titleBarBrush;
         SetBrush(resources, "App.TitleBarText", palette.EffectiveTitleBarText);
-        SetBrush(resources, "App.TitleBarBorder", palette.ChromeStyle == OsChromeStyle.KdeBreeze
-            ? palette.Accent
-            : palette.CardBorder);
+        var titleIsLight = GetContrastForegroundColor(palette.EffectiveTitleBarStart) != Colors.White;
+        SetBrush(resources, "App.TitleBarBtnHover", titleIsLight
+            ? Color.FromArgb(0x18, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+        SetBrush(resources, "App.TitleBarBtnPressed", titleIsLight
+            ? Color.FromArgb(0x2C, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+        SetBrush(resources, "App.LinuxBtnBg", titleIsLight
+            ? Color.FromArgb(0x16, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        SetBrush(resources, "App.KaliBtnBg", titleIsLight
+            ? Color.FromArgb(0x1A, 0x1E, 0x29, 0x3B)
+            : Color.FromArgb(0x36, 0x36, 0x7B, 0xF0));
+        SetBrush(resources, "App.TitleBarBorder", palette.ChromeStyle switch
+        {
+            OsChromeStyle.KdeBreeze => palette.Accent,
+            OsChromeStyle.KaliXfce => palette.Accent,
+            OsChromeStyle.Win10Fluent => Color.FromArgb(isDark ? (byte)0x55 : (byte)0x40, palette.Accent.R, palette.Accent.G, palette.Accent.B),
+            OsChromeStyle.Win7Aero => Color.FromArgb(0x90, 0x80, 0xB8, 0xE8),
+            _ => palette.CardBorder
+        });
         resources["App.TitleBarGlossVisibility"] = palette.HasGlossHighlight ? Visibility.Visible : Visibility.Collapsed;
         resources["App.CardBorderThickness"] = palette.HasClassicBevel ? new Thickness(2) : new Thickness(1);
 
@@ -560,6 +578,24 @@ public sealed class ThemeManagerService : IDisposable
             xpBrush.GradientStops.Add(new GradientStop(deepBottom, 1.0));
             xpBrush.Freeze();
             return xpBrush;
+        }
+
+        if (palette.ChromeStyle == OsChromeStyle.Win7Aero)
+        {
+            var topGlow = AppearancePaletteBuilder.Mix(end, Colors.White, 0.34);
+            var midGlass = AppearancePaletteBuilder.Mix(start, end, 0.55);
+            var deepGlass = AppearancePaletteBuilder.Mix(start, Colors.Black, 0.08);
+            var aeroBrush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(0, 1)
+            };
+            aeroBrush.GradientStops.Add(new GradientStop(topGlow, 0.0));
+            aeroBrush.GradientStops.Add(new GradientStop(midGlass, 0.46));
+            aeroBrush.GradientStops.Add(new GradientStop(start, 0.52));
+            aeroBrush.GradientStops.Add(new GradientStop(deepGlass, 1.0));
+            aeroBrush.Freeze();
+            return aeroBrush;
         }
 
         if (palette.ChromeStyle == OsChromeStyle.Win98Classic)

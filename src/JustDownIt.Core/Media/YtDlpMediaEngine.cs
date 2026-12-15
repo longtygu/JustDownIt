@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using JustDownIt.Core.Abstractions;
@@ -13,6 +14,79 @@ public sealed class YtDlpMediaEngine : IMediaEngine
     private readonly PortableSettings? _settings;
     private readonly string? _explicitYtDlpPath;
     private readonly string? _explicitFfmpegPath;
+    private readonly ConcurrentDictionary<string, ActiveMediaSession> _activeSessions = new(StringComparer.Ordinal);
+
+    public event EventHandler<DownloadProgressSnapshot>? MediaProgressUpdated;
+
+    private sealed class ActiveMediaSession(CancellationTokenSource linkedCts, DownloadProgressSnapshot snapshot)
+    {
+        public CancellationTokenSource LinkedCts { get; } = linkedCts;
+        public DownloadProgressSnapshot Snapshot { get; set; } = snapshot;
+    }
+
+    public IReadOnlyList<DownloadProgressSnapshot> GetActiveMediaDownloads() =>
+        _activeSessions.Values.Select(static s => s.Snapshot).ToList();
+
+    public bool CancelActiveMediaDownload(string downloadId)
+    {
+        if (string.IsNullOrWhiteSpace(downloadId) || !_activeSessions.TryGetValue(downloadId, out var session))
+        {
+            return false;
+        }
+
+        try
+        {
+            session.LinkedCts.Cancel();
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    public void CancelAllActiveMediaDownloads()
+    {
+        foreach (var session in _activeSessions.Values)
+        {
+            try
+            {
+                session.LinkedCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Already finished.
+            }
+        }
+    }
+
+    private void PublishMediaSnapshot(
+        DownloadItem item,
+        double speedBytesPerSecond,
+        TimeSpan? eta,
+        int activeConnections,
+        bool isActive)
+    {
+        var snap = new DownloadProgressSnapshot(
+            DownloadId: item.Id,
+            Filename: item.Filename,
+            Status: item.Status,
+            TotalBytes: item.TotalBytes,
+            DownloadedBytes: item.DownloadedBytes,
+            SpeedBytesPerSecond: speedBytesPerSecond,
+            EstimatedRemaining: eta,
+            ActiveConnections: activeConnections,
+            WorkStealCount: 0,
+            Chunks: [],
+            ErrorMessage: item.ErrorMessage);
+
+        if (isActive && _activeSessions.TryGetValue(item.Id, out var session))
+        {
+            session.Snapshot = snap;
+        }
+
+        MediaProgressUpdated?.Invoke(this, snap);
+    }
 
     public YtDlpMediaEngine(
         IDownloadRepository downloadRepository,
@@ -687,13 +761,14 @@ public sealed class YtDlpMediaEngine : IMediaEngine
 
         Directory.CreateDirectory(request.SaveDirectory);
 
+        var initialName = SanitizeOutputTitle(request.SuggestedTitle);
         var now = DateTimeOffset.UtcNow;
         var item = new DownloadItem
         {
             Id = Guid.NewGuid().ToString("N"),
             Url = validatedUrl,
             OriginalUrl = validatedUrl,
-            Filename = "Media Stream",
+            Filename = string.IsNullOrWhiteSpace(initialName) ? "Media Stream" : initialName,
             SaveDirectory = Path.GetFullPath(request.SaveDirectory),
             FinalPath = Path.GetFullPath(request.SaveDirectory),
             TempPath = Path.GetFullPath(request.SaveDirectory),
@@ -707,12 +782,29 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             UpdatedAt = now
         };
 
-        await _downloadRepository.UpsertAsync(item, ct).ConfigureAwait(false);
+        using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var effectiveCt = sessionCts.Token;
+
+        var initialSnap = new DownloadProgressSnapshot(
+            DownloadId: item.Id,
+            Filename: item.Filename,
+            Status: item.Status,
+            TotalBytes: item.TotalBytes,
+            DownloadedBytes: item.DownloadedBytes,
+            SpeedBytesPerSecond: 0,
+            EstimatedRemaining: null,
+            ActiveConnections: 1,
+            WorkStealCount: 0,
+            Chunks: []);
+        _activeSessions[item.Id] = new ActiveMediaSession(sessionCts, initialSnap);
+
+        await _downloadRepository.UpsertAsync(item, effectiveCt).ConfigureAwait(false);
+        PublishMediaSnapshot(item, speedBytesPerSecond: 0, eta: null, activeConnections: 1, isActive: true);
         await _downloadRepository.AppendLogAsync(
             item.Id,
             "Info",
             $"Starting yt-dlp media download ({(ffmpegDir is not null ? "FFmpeg enabled" : "progressive mode without FFmpeg")}): {validatedUrl}",
-            ct).ConfigureAwait(false);
+            effectiveCt).ConfigureAwait(false);
 
         var isYouTube = IsYouTubeUrl(validatedUrl);
         var downloadAttempts = new List<(bool UseCookies, string? ExtractorArgs, bool RelaxedFormat)>();
@@ -811,37 +903,54 @@ public sealed class YtDlpMediaEngine : IMediaEngine
                 {
                     process.Start();
                     // Drain stderr concurrently to prevent pipe buffer deadlocks on verbose warnings.
-                    var stderrTask = process.StandardError.ReadToEndAsync(ct);
+                    var stderrTask = process.StandardError.ReadToEndAsync(effectiveCt);
                     long lastDbPersistTick = 0;
+                    long lastSnapEmitTick = 0;
 
-                    while (await process.StandardOutput.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+                    while (await process.StandardOutput.ReadLineAsync(effectiveCt).ConfigureAwait(false) is { } line)
                     {
-                        ct.ThrowIfCancellationRequested();
+                        effectiveCt.ThrowIfCancellationRequested();
 
                         if (TryExtractDestinationPath(line, out var outputPath))
                         {
                             item.FinalPath = outputPath;
                             item.Filename = FilenameEncodingHelper.NormalizeFilename(Path.GetFileName(outputPath));
+                            item.UpdatedAt = DateTimeOffset.UtcNow;
+                            await _downloadRepository.UpsertAsync(item, effectiveCt).ConfigureAwait(false);
+                            PublishMediaSnapshot(item, speedBytesPerSecond: 0, eta: null, activeConnections: 1, isActive: true);
                         }
 
                         if (YtDlpParser.TryParseProgressLine(line, out var update) && update is not null)
                         {
-                            item.TotalBytes = update.TotalBytes ?? item.TotalBytes;
-                            item.DownloadedBytes = update.DownloadedBytes ?? item.DownloadedBytes;
+                            if (update.TotalBytes is > 0)
+                            {
+                                item.TotalBytes = update.TotalBytes.Value;
+                            }
+
+                            if (update.DownloadedBytes is >= 0)
+                            {
+                                item.DownloadedBytes = update.DownloadedBytes.Value;
+                            }
+
                             item.UpdatedAt = DateTimeOffset.UtcNow;
                             progress?.Report(update);
 
                             var nowTick = Environment.TickCount64;
-                            if (nowTick - lastDbPersistTick >= 750 || update.Percent >= 99.9)
+                            if (nowTick - lastSnapEmitTick >= 150 || update.Percent >= 99.9)
+                            {
+                                lastSnapEmitTick = nowTick;
+                                PublishMediaSnapshot(item, update.SpeedBytesPerSecond, update.Eta, activeConnections: 1, isActive: true);
+                            }
+
+                            if (nowTick - lastDbPersistTick >= 1200 || update.Percent >= 99.9)
                             {
                                 lastDbPersistTick = nowTick;
-                                await _downloadRepository.UpdateProgressAsync(item.Id, item.DownloadedBytes, DownloadStatus.Downloading, ct)
-                                    .ConfigureAwait(false);
+                                await _downloadRepository.UpsertAsync(item, effectiveCt).ConfigureAwait(false);
                             }
                         }
                     }
 
-                    await process.WaitForExitAsync(ct).ConfigureAwait(false);
+                    await process.WaitForExitAsync(effectiveCt).ConfigureAwait(false);
                     lastErr = await stderrTask.ConfigureAwait(false);
                     lastExitCode = process.ExitCode;
 
@@ -927,36 +1036,53 @@ public sealed class YtDlpMediaEngine : IMediaEngine
                         try
                         {
                             process.Start();
-                            var stderrTask = process.StandardError.ReadToEndAsync(ct);
+                            var stderrTask = process.StandardError.ReadToEndAsync(effectiveCt);
                             long lastDbPersistTick = 0;
+                            long lastSnapEmitTick = 0;
 
-                            while (await process.StandardOutput.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+                            while (await process.StandardOutput.ReadLineAsync(effectiveCt).ConfigureAwait(false) is { } line)
                             {
-                                ct.ThrowIfCancellationRequested();
+                                effectiveCt.ThrowIfCancellationRequested();
                                 if (TryExtractDestinationPath(line, out var outputPath))
                                 {
                                     item.FinalPath = outputPath;
                                     item.Filename = FilenameEncodingHelper.NormalizeFilename(Path.GetFileName(outputPath));
+                                    item.UpdatedAt = DateTimeOffset.UtcNow;
+                                    await _downloadRepository.UpsertAsync(item, effectiveCt).ConfigureAwait(false);
+                                    PublishMediaSnapshot(item, speedBytesPerSecond: 0, eta: null, activeConnections: 1, isActive: true);
                                 }
 
                                 if (YtDlpParser.TryParseProgressLine(line, out var update) && update is not null)
                                 {
-                                    item.TotalBytes = update.TotalBytes ?? item.TotalBytes;
-                                    item.DownloadedBytes = update.DownloadedBytes ?? item.DownloadedBytes;
+                                    if (update.TotalBytes is > 0)
+                                    {
+                                        item.TotalBytes = update.TotalBytes.Value;
+                                    }
+
+                                    if (update.DownloadedBytes is >= 0)
+                                    {
+                                        item.DownloadedBytes = update.DownloadedBytes.Value;
+                                    }
+
                                     item.UpdatedAt = DateTimeOffset.UtcNow;
                                     progress?.Report(update);
 
                                     var nowTick = Environment.TickCount64;
-                                    if (nowTick - lastDbPersistTick >= 750 || update.Percent >= 99.9)
+                                    if (nowTick - lastSnapEmitTick >= 150 || update.Percent >= 99.9)
+                                    {
+                                        lastSnapEmitTick = nowTick;
+                                        PublishMediaSnapshot(item, update.SpeedBytesPerSecond, update.Eta, activeConnections: 1, isActive: true);
+                                    }
+
+                                    if (nowTick - lastDbPersistTick >= 1200 || update.Percent >= 99.9)
                                     {
                                         lastDbPersistTick = nowTick;
-                                        await _downloadRepository.UpdateProgressAsync(item.Id, item.DownloadedBytes, DownloadStatus.Downloading, ct)
-                                            .ConfigureAwait(false);
+                                        await _downloadRepository.UpsertAsync(item, effectiveCt).ConfigureAwait(false);
                                     }
                                 }
                             }
 
-                            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+                            await process.WaitForExitAsync(effectiveCt).ConfigureAwait(false);
                             lastErr = await stderrTask.ConfigureAwait(false);
                             lastExitCode = process.ExitCode;
 
@@ -993,6 +1119,7 @@ public sealed class YtDlpMediaEngine : IMediaEngine
                     item.Status = DownloadStatus.PostProcessing;
                     item.UpdatedAt = DateTimeOffset.UtcNow;
                     await _downloadRepository.UpsertAsync(item, CancellationToken.None).ConfigureAwait(false);
+                    PublishMediaSnapshot(item, speedBytesPerSecond: 0, eta: null, activeConnections: 1, isActive: true);
 
                     // Respect explicit AudioExtractFormat chosen in Multimedia Extractor; otherwise run Auto Convert.
                     var shouldAutoConvert = _settings.AutoConvertMedia && string.IsNullOrWhiteSpace(request.AudioExtractFormat);
@@ -1063,8 +1190,10 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         }
         finally
         {
+            _activeSessions.TryRemove(item.Id, out _);
             item.UpdatedAt = DateTimeOffset.UtcNow;
             await _downloadRepository.UpsertAsync(item, CancellationToken.None).ConfigureAwait(false);
+            PublishMediaSnapshot(item, speedBytesPerSecond: 0, eta: null, activeConnections: 0, isActive: false);
         }
 
         return item;

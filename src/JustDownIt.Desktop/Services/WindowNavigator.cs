@@ -66,12 +66,14 @@ public sealed class WindowNavigator : IWindowNavigator
         }
 
         vm.DownloadsListChanged += (_, _) => _ = _services.GetRequiredService<MainViewModel>().LoadAsync();
+        vm.MinimizeToMainRequested += (_, _) => ShowMainWindow();
 
         var dialog = new MediaDownloadDialog(vm, _services.GetRequiredService<ThemeManagerService>())
         {
             Owner = GetVisibleOwner()
         };
-        dialog.ShowDialog();
+        dialog.Show();
+        dialog.Activate();
     }
 
     public void ShowMediaDownloadDialog(BrowserMediaDownloadRequestedEventArgs args)
@@ -80,6 +82,7 @@ public sealed class WindowNavigator : IWindowNavigator
         var vm = _services.GetRequiredService<MediaDownloadViewModel>();
         vm.InitializeFromBrowser(args);
         vm.DownloadsListChanged += (_, _) => _ = _services.GetRequiredService<MainViewModel>().LoadAsync();
+        vm.MinimizeToMainRequested += (_, _) => ShowMainWindow();
 
         var dialog = new MediaDownloadDialog(vm, _services.GetRequiredService<ThemeManagerService>())
         {

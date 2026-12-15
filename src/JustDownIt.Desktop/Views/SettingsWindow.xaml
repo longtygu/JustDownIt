@@ -239,8 +239,8 @@
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Lọc danh mục chủ đề" FontSize="11.5" Foreground="{DynamicResource App.TextSecondary}" Margin="0,0,0,6" />
                                             <WrapPanel Margin="0,0,0,12">
-                                                <ui:Button Content="Tất cả (22)" Command="{Binding SetThemeCategoryFilterCommand}" CommandParameter="All" Padding="10,4" Margin="0,0,6,4" />
-                                                <ui:Button Content="Giả lập OS (12)" Command="{Binding SetThemeCategoryFilterCommand}" CommandParameter="OS Skin" Padding="10,4" Margin="0,0,6,4" />
+                                                <ui:Button Content="Tất cả (24)" Command="{Binding SetThemeCategoryFilterCommand}" CommandParameter="All" Padding="10,4" Margin="0,0,6,4" />
+                                                <ui:Button Content="Giả lập OS (14)" Command="{Binding SetThemeCategoryFilterCommand}" CommandParameter="OS Skin" Padding="10,4" Margin="0,0,6,4" />
                                                 <ui:Button Content="Phong cách (10)" Command="{Binding SetThemeCategoryFilterCommand}" CommandParameter="Style" Padding="10,4" Margin="0,0,0,4" />
                                             </WrapPanel>
 
@@ -285,7 +285,7 @@
                                                       SelectedItem="{Binding SelectedFontFamily}"
                                                       Margin="0,0,0,10" />
 
-                                            <TextBlock Text="Hỗ trợ đầy đủ: Windows XP (Luna Blue / Olive / Royale), Windows 7 Aero Glass, Windows 8 Metro (0px), Windows 98 Classic 3D, macOS Aqua &amp; Graphite (nút đèn giao thông bên trái), GNOME Adwaita, KDE Breeze, Ubuntu Yaru, Tokyo Night, Dracula, Gruvbox, Cyberpunk..."
+                                            <TextBlock Text="Hỗ trợ đầy đủ 14 OS Skin: Windows 11 Fluent, Windows 10 Fluent Classic (0px), Windows 8 Metro, Windows 7 Aero Glass, Windows XP (Luna Blue / Olive / Royale), Windows 98 Classic 3D, macOS Aqua &amp; Graphite, Kali Linux XFCE, GNOME Adwaita, KDE Breeze, Ubuntu Yaru + 10 theme lập trình."
                                                        FontSize="11"
                                                        Foreground="{DynamicResource App.TextSecondary}"
                                                        TextWrapping="Wrap"

@@ -6,6 +6,7 @@ namespace JustDownIt.Desktop.Services;
 public enum OsChromeStyle
 {
     Fluent,
+    Win10Fluent,
     WinXP,
     WinXPOlive,
     WinXPRoyale,
@@ -16,7 +17,8 @@ public enum OsChromeStyle
     MacOsGraphite,
     GnomeAdwaita,
     KdeBreeze,
-    UbuntuYaru
+    UbuntuYaru,
+    KaliXfce
 }
 
 public sealed record ThemePresetDefinition(
@@ -53,6 +55,7 @@ public sealed record ThemePresetDefinition(
 
     public string ChromeBadgeLabel => ChromeStyle switch
     {
+        OsChromeStyle.Win10Fluent => "Windows 10 Fluent (0px Chrome)",
         OsChromeStyle.WinXP => "Windows XP Luna Chrome",
         OsChromeStyle.WinXPOlive => "Windows XP Olive Chrome",
         OsChromeStyle.WinXPRoyale => "Windows XP Royale Chrome",
@@ -64,6 +67,7 @@ public sealed record ThemePresetDefinition(
         OsChromeStyle.GnomeAdwaita => "GNOME Adwaita HeaderBar",
         OsChromeStyle.KdeBreeze => "KDE Plasma Breeze Header",
         OsChromeStyle.UbuntuYaru => "Ubuntu Yaru HeaderBar",
+        OsChromeStyle.KaliXfce => "Kali Linux XFCE Tactical Header",
         _ => "Windows 11 Fluent Chrome"
     };
 }
@@ -91,13 +95,13 @@ public sealed record AppearancePalette(
 
 /// <summary>
 /// Builds cohesive Light/Dark surface, panel, card, border, accent, progress, and authentic OS titlebar
-/// chrome palettes across 22 built-in OS skins and curated developer themes.
+/// chrome palettes across 24 built-in OS skins and curated developer themes.
 /// </summary>
 public static class AppearancePaletteBuilder
 {
     public static IReadOnlyList<ThemePresetDefinition> BuiltInPresets { get; } =
     [
-        // ==================== 12 AUTHENTIC OS SKINS ====================
+        // ==================== 14 AUTHENTIC OS SKINS ====================
         new(
             Id: "Default",
             DisplayName: "Windows 11 — Fluent",
@@ -125,6 +129,34 @@ public static class AppearancePaletteBuilder
             LightTitleBarEndHex: "#F3F4F7",
             TitleBarTextDarkHex: "#F3F6FC",
             TitleBarTextLightHex: "#111827"),
+
+        new(
+            Id: "Win10",
+            DisplayName: "Windows 10 — Fluent Classic",
+            Description: "Khung cửa sổ góc sắc 0px chuẩn Windows 10, nút điều khiển 46px phẳng, thẻ bo nhẹ 2px & xanh #0078D7",
+            RecommendedMode: "Dark",
+            DarkSurfaceHex: "#171717",
+            DarkPanelHex: "#1F1F1F",
+            DarkCardHex: "#262626",
+            DarkCardInnerHex: "#303030",
+            LightSurfaceHex: "#F3F3F3",
+            LightPanelHex: "#F9F9F9",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#E8E8E8",
+            AccentHex: "#0078D7",
+            ProgressHex: "#0099BC",
+            CardCornerRadius: 2,
+            ButtonCornerRadius: 2,
+            RecommendedBackdrop: "Acrylic",
+            Category: "OS Skin",
+            ChromeStyle: OsChromeStyle.Win10Fluent,
+            RecommendedFont: "Segoe UI",
+            DarkTitleBarStartHex: "#000000",
+            DarkTitleBarEndHex: "#0A0A0A",
+            LightTitleBarStartHex: "#FFFFFF",
+            LightTitleBarEndHex: "#F7F7F7",
+            TitleBarTextDarkHex: "#FFFFFF",
+            TitleBarTextLightHex: "#111111"),
 
         new(
             Id: "WinXP",
@@ -438,6 +470,34 @@ public static class AppearancePaletteBuilder
             LightTitleBarEndHex: "#241E24",
             TitleBarTextDarkHex: "#FFFFFF",
             TitleBarTextLightHex: "#FFFFFF"),
+
+        new(
+            Id: "KaliLinux",
+            DisplayName: "Kali Linux — XFCE Dragon",
+            Description: "Phong cách Kali Linux XFCE với nền xanh-đen chiến thuật #0B0F17, viền xanh Kali #367BF0 & cyan #00C2FF",
+            RecommendedMode: "Dark",
+            DarkSurfaceHex: "#0B0F17",
+            DarkPanelHex: "#111722",
+            DarkCardHex: "#161E2E",
+            DarkCardInnerHex: "#1E293D",
+            LightSurfaceHex: "#EDF1F7",
+            LightPanelHex: "#E3E9F2",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#D8E1EE",
+            AccentHex: "#367BF0",
+            ProgressHex: "#00C2FF",
+            CardCornerRadius: 4,
+            ButtonCornerRadius: 3,
+            RecommendedBackdrop: "None",
+            Category: "OS Skin",
+            ChromeStyle: OsChromeStyle.KaliXfce,
+            RecommendedFont: "Segoe UI",
+            DarkTitleBarStartHex: "#0F172A",
+            DarkTitleBarEndHex: "#162033",
+            LightTitleBarStartHex: "#DCE4F0",
+            LightTitleBarEndHex: "#CFD9E8",
+            TitleBarTextDarkHex: "#E6F0FF",
+            TitleBarTextLightHex: "#0F172A"),
 
         // ==================== 10 CURATED MODERN & DEVELOPER STYLES ====================
         new(

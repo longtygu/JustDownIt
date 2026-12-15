@@ -808,6 +808,97 @@ public sealed class AutoConvertDiagnosticsAndMediaUiTests : IDisposable
         Assert.Equal("download.bin", RemoteWebHostService.SanitizeRemoteFilename(".."));
     }
 
+    [Fact]
+    public async Task MediaDownloadViewModel_MinimizeToMain_DetachesActiveDownloadWithoutCanceling_AndUpdatesSpeedChart()
+    {
+        var downloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowFinish = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wasCanceled = false;
+
+        var fakeEngine = new DetachableTestMediaEngine(async (req, progress, ct) =>
+        {
+            downloadStarted.TrySetResult();
+            progress?.Report(new MediaProgressUpdate(
+                Percent: 45.0,
+                TotalBytes: 100_000_000,
+                DownloadedBytes: 45_000_000,
+                SpeedBytesPerSecond: 12_500_000,
+                Eta: TimeSpan.FromSeconds(5)));
+
+            try
+            {
+                await allowFinish.Task.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                wasCanceled = true;
+                throw;
+            }
+
+            return new DownloadItem
+            {
+                Id = "media-detach-1",
+                Url = req.Url,
+                Filename = "sample-video.mp4",
+                FinalPath = Path.Combine(req.SaveDirectory, "sample-video.mp4"),
+                TotalBytes = 100_000_000,
+                DownloadedBytes = 100_000_000,
+                Status = DownloadStatus.Completed
+            };
+        });
+
+        var vm = new MediaDownloadViewModel(
+            fakeEngine,
+            new PortableSettings { DefaultDownloadDirectory = _tempDir });
+        vm.Url = "https://example.com/stream.m3u8";
+
+        var minimizedRaised = false;
+        var closeRaised = false;
+        vm.MinimizeToMainRequested += (_, _) => minimizedRaised = true;
+        vm.CloseRequested += (_, _) => closeRaised = true;
+
+        var downloadTask = vm.DownloadCommand.ExecuteAsync(null);
+        await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        // Allow Progress<T> callback to dispatch
+        await Task.Delay(50);
+
+        Assert.True(vm.ShowLiveTelemetryPanel);
+        Assert.True(vm.SpeedGraphPoints.Count >= 1);
+        Assert.Equal("45.0%", vm.ProgressPercentDisplay);
+
+        // User clicks "Thu nhỏ về giao diện chính" and dialog closes -> Dispose() must NOT cancel yt-dlp!
+        vm.MinimizeToMainCommand.Execute(null);
+        Assert.True(minimizedRaised);
+        Assert.True(closeRaised);
+        Assert.True(vm.IsDetachedToBackground);
+        vm.Dispose();
+
+        // Let background download complete cleanly after dialog disposal
+        allowFinish.TrySetResult(true);
+        await downloadTask.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.False(wasCanceled);
+
+        // Also verify 100% yt-dlp completion progress line parser
+        Assert.True(YtDlpParser.TryParseProgressLine(
+            "[download] 100% of 42.15MiB in 00:05 at 8.43MiB/s",
+            out var completedUpdate));
+        Assert.NotNull(completedUpdate);
+        Assert.Equal(100.0, completedUpdate!.Percent, 1);
+    }
+
+    private sealed class DetachableTestMediaEngine(
+        Func<MediaDownloadRequest, IProgress<MediaProgressUpdate>?, CancellationToken, Task<DownloadItem>> onDownload) : IMediaEngine
+    {
+        public bool IsYtDlpAvailable => true;
+        public bool IsFfmpegAvailable => true;
+        public Task<MediaInfo> ProbeFormatsAsync(string url, CancellationToken ct = default) => throw new NotImplementedException();
+        public string BuildDownloadArguments(MediaDownloadRequest request, string? ffmpegDirectory = null) => string.Empty;
+        public Task<DownloadItem> DownloadMediaAsync(
+            MediaDownloadRequest request,
+            IProgress<MediaProgressUpdate>? progress = null,
+            CancellationToken ct = default) => onDownload(request, progress, ct);
+    }
+
     private sealed class StubDownloadRepository : IDownloadRepository
     {
         public Task<DownloadItem?> GetByIdAsync(string id, CancellationToken ct = default) => Task.FromResult<DownloadItem?>(null);
