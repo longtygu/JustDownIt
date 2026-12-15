@@ -2,6 +2,7 @@
   <img src="src/JustDownIt.Desktop/Resources/AppIconSource.png" alt="JustDownIt Logo" width="96" height="96" />
   <h1>JustDownIt</h1>
   <p><strong>From Longtygu with Luv &lt;3</strong></p>
+  <p><strong>The V2 of this app coming soon, using Rust !</strong></p>
   <p>
     Trình quản lý tải xuống tốc độ cực cao, tối ưu tài nguyên cho Windows 10/11<br />
     High-performance, resource-smart Windows 10/11 Download Manager
