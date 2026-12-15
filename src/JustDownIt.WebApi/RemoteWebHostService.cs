@@ -81,10 +81,18 @@ public sealed class RemoteWebHostService : IRemoteWebHostService
             builder.Services.AddSignalR();
             builder.WebHost.UseKestrel(options =>
             {
+                options.Limits.MaxRequestBodySize = 2 * 1024 * 1024; // 2 MiB JSON/RPC safety cap
                 options.Listen(ip, port);
             });
 
             var app = builder.Build();
+            app.Use(async (ctx, next) =>
+            {
+                ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                ctx.Response.Headers["X-Frame-Options"] = "DENY";
+                ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+                await next().ConfigureAwait(false);
+            });
             app.UseMiddleware<ApiKeyAuthMiddleware>(apiKey);
 
             app.MapGet("/", () => Results.Content(WebUiHtml.IndexHtml, "text/html; charset=utf-8"));
@@ -124,13 +132,10 @@ public sealed class RemoteWebHostService : IRemoteWebHostService
                     return Results.BadRequest(new { error = "Only http, https, ftp, ftps, and sftp URLs are allowed." });
                 }
 
-                var filename = !string.IsNullOrWhiteSpace(body.Filename)
+                var rawFilename = !string.IsNullOrWhiteSpace(body.Filename)
                     ? body.Filename.Trim()
                     : Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
-                if (string.IsNullOrWhiteSpace(filename))
-                {
-                    filename = "download.bin";
-                }
+                var filename = SanitizeRemoteFilename(rawFilename);
 
                 var cat = await _categorizer.ResolveAsync(filename, uri, _settings.DefaultDownloadDirectory, reqCt)
                     .ConfigureAwait(false);
@@ -351,6 +356,24 @@ public sealed class RemoteWebHostService : IRemoteWebHostService
 
         resolvedDirectory = string.Empty;
         return false;
+    }
+
+    internal static string SanitizeRemoteFilename(string? rawFilename)
+    {
+        if (string.IsNullOrWhiteSpace(rawFilename))
+        {
+            return "download.bin";
+        }
+
+        var leaf = Path.GetFileName(rawFilename.Replace('/', '\\').Trim());
+        if (string.IsNullOrWhiteSpace(leaf) || leaf is "." or "..")
+        {
+            return "download.bin";
+        }
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(leaf.Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(cleaned) || cleaned is "." or ".." ? "download.bin" : cleaned;
     }
 
     private sealed record AddDownloadRemoteDto(

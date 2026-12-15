@@ -16,8 +16,10 @@ public sealed class MediaFormatRowViewModel
     {
         Option = option ?? throw new ArgumentNullException(nameof(option));
         ThumbnailUrl = thumbnailUrl;
-        IsAudioOnly = string.IsNullOrWhiteSpace(option.VideoCodec) ||
-                      string.Equals(option.VideoCodec, "none", StringComparison.OrdinalIgnoreCase);
+        var hasVideoTrack = (option.Height is > 0 || option.Width is > 0) ||
+                            (!string.IsNullOrWhiteSpace(option.VideoCodec) &&
+                             !string.Equals(option.VideoCodec, "none", StringComparison.OrdinalIgnoreCase));
+        IsAudioOnly = !hasVideoTrack;
         QualityDisplay = BuildQualityDisplay(option, IsAudioOnly);
         SizeDisplay = option.FileSizeBytes is > 0
             ? DownloadRowViewModel.FormatBytes(option.FileSizeBytes.Value)
@@ -78,7 +80,9 @@ public sealed class MediaFormatRowViewModel
         {
             codecs.Add(ShortCodec(opt.AudioCodec));
         }
-        else if (!isAudioOnly)
+        else if (!isAudioOnly &&
+                 string.Equals(opt.AudioCodec, "none", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(opt.VideoCodec, "hls", StringComparison.OrdinalIgnoreCase))
         {
             codecs.Add("video-only");
         }
@@ -108,6 +112,8 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     private string? _browserReferer;
     private string? _browserUserAgent;
     private string? _preferredPreset;
+    private string? _resolvedStreamUrl;
+    private string? _resolvedReferer;
     private CancellationTokenSource? _probeCts;
     private CancellationTokenSource? _downloadCts;
 
@@ -208,6 +214,8 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
 
     partial void OnUrlChanged(string value)
     {
+        _resolvedStreamUrl = null;
+        _resolvedReferer = null;
         if (string.IsNullOrWhiteSpace(MediaThumbnailUrl))
         {
             MediaThumbnailUrl = DownloadRowViewModel.TryExtractYouTubeThumbnailUrl(value);
@@ -412,7 +420,13 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
                 _browserUserAgent,
                 ct);
 
-            MediaTitle = info.Title;
+            _resolvedStreamUrl = info.ResolvedStreamUrl;
+            _resolvedReferer = info.ResolvedReferer;
+            if (!EmbeddedMediaStreamResolver.IsGenericStreamTitle(info.Title) || string.IsNullOrWhiteSpace(MediaTitle))
+            {
+                MediaTitle = info.Title;
+            }
+
             var resolvedThumb = !string.IsNullOrWhiteSpace(info.ThumbnailUrl)
                 ? info.ThumbnailUrl
                 : DownloadRowViewModel.TryExtractYouTubeThumbnailUrl(Url);
@@ -534,17 +548,29 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
                 ? (SelectedFormat?.FormatId ?? (_preferredPreset is "best" or "1080p" or "720p" ? _preferredPreset : null))
                 : null;
 
+            var effectiveUrl = !string.IsNullOrWhiteSpace(_resolvedStreamUrl)
+                ? _resolvedStreamUrl
+                : Url.Trim();
+            var effectiveReferer = !string.IsNullOrWhiteSpace(_resolvedReferer)
+                ? _resolvedReferer
+                : _browserReferer;
+            var suggestedTitle = !string.IsNullOrWhiteSpace(MediaTitle) &&
+                                 !EmbeddedMediaStreamResolver.IsGenericStreamTitle(MediaTitle)
+                ? MediaTitle
+                : null;
+
             var result = await _mediaEngine.DownloadMediaAsync(
                 new MediaDownloadRequest(
-                    Url: Url.Trim(),
+                    Url: effectiveUrl,
                     SaveDirectory: string.IsNullOrWhiteSpace(SaveDirectory) ? _settings.DefaultDownloadDirectory : SaveDirectory.Trim(),
                     FormatId: effectiveFormatId,
                     AudioExtractFormat: audioFmt,
                     EmbedSubtitles: EmbedSubtitles,
                     SubtitleLanguages: SubtitleLanguages,
-                    Cookies: _browserCookies,
-                    Referer: _browserReferer,
-                    UserAgent: _browserUserAgent),
+                    Cookies: _resolvedStreamUrl is null ? _browserCookies : null,
+                    Referer: effectiveReferer,
+                    UserAgent: _browserUserAgent,
+                    SuggestedTitle: suggestedTitle),
                 progress,
                 ct);
 

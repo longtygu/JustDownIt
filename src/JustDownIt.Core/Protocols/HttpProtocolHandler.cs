@@ -46,153 +46,261 @@ public sealed class HttpProtocolHandler : IDownloadProtocolHandler, IDisposable
         (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
          string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
 
+    private static readonly TimeSpan ProbeHeadTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ProbeRangeTimeout = TimeSpan.FromSeconds(15);
+
+    internal static bool IsOneShotOrLiveRelayHost(Uri uri)
+    {
+        if (uri is null)
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        if (host == "send-anywhere.com" || host.EndsWith(".send-anywhere.com", StringComparison.Ordinal) ||
+            host == "sendanywhe.re" || host.EndsWith(".sendanywhe.re", StringComparison.Ordinal) ||
+            host == "send-anywhere.net" || host.EndsWith(".send-anywhere.net", StringComparison.Ordinal) ||
+            host == "estmob.com" || host.EndsWith(".estmob.com", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return uri.AbsolutePath.Contains("/web/v1/key/", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<ProbeResult> ProbeAsync(DownloadRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var uri = new Uri(request.Url, UriKind.Absolute);
+
+        // One-shot / live on-the-fly relay hosts (e.g. Send Anywhere dynamic ZIP transfers)
+        // stall on HEAD or invalidate single-use tokens when probed with Range: bytes=0-0.
+        // Skip extra probe round-trips and stream directly via a single GET request.
+        if (IsOneShotOrLiveRelayHost(uri))
+        {
+            var fallbackSegment = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+            var directName = !string.IsNullOrWhiteSpace(request.Filename)
+                ? SanitizeFilename(request.Filename)
+                : (!string.IsNullOrWhiteSpace(fallbackSegment) ? SanitizeFilename(fallbackSegment) : "download.bin");
+            return new ProbeResult(
+                TotalBytes: -1,
+                SupportsRanges: false,
+                SuggestedFilename: directName,
+                ETag: null,
+                LastModified: null,
+                MimeType: null,
+                FinalUrl: uri.AbsoluteUri,
+                NegotiatedHttpVersion: "1.1");
+        }
+
         HttpClient? proxyClient = null;
         var client = GetClient(request.Proxy, out proxyClient);
 
         try
         {
-            using var headResponse = await SendWithHttp3FallbackAsync(
-                client,
-                () =>
-                {
-                    var req = CreateRequest(HttpMethod.Head, uri, request.Headers, request.Cookies, request.Auth);
-                    // Close probe connection immediately so strict limit_conn=1 hosts (e.g. Fshare)
-                    // do not count the idle HEAD socket against the download connection quota.
-                    req.Headers.ConnectionClose = true;
-                    return req;
-                },
-                HttpCompletionOption.ResponseHeadersRead,
-                ct).ConfigureAwait(false);
-
-            if (headResponse.IsSuccessStatusCode &&
-                headResponse.Content.Headers.ContentLength is long headLength &&
-                headLength >= 0)
+            HttpResponseMessage? headResponse = null;
+            try
             {
-                var acceptsRanges = headResponse.Headers.AcceptRanges.Any(
-                    static r => string.Equals(r, "bytes", StringComparison.OrdinalIgnoreCase));
-
-                var headFinalUri = headResponse.RequestMessage?.RequestUri ?? uri;
-                var headMime = headResponse.Content.Headers.ContentType?.MediaType;
-                var cdFromHead = ExtractContentDispositionFilename(headResponse);
-                var headPathSegment = Path.GetFileName(Uri.UnescapeDataString(headFinalUri.AbsolutePath));
-
-                var suggestedName = ResolveFilename(headResponse, headFinalUri, request.Filename);
-                var finalUrl = headFinalUri.AbsoluteUri;
-                var eTag = headResponse.Headers.ETag?.ToString();
-                var lastMod = headResponse.Content.Headers.LastModified?.ToString("R", CultureInfo.InvariantCulture);
-                var mimeType = headMime;
-                var httpVer = headResponse.Version.ToString();
-
-                // Many CDNs (including Google Drive) omit Content-Disposition on HEAD and only emit it on GET.
-                if (cdFromHead is null &&
-                    IsGenericOrExtensionlessName(request.Filename) &&
-                    IsGenericOrExtensionlessName(headPathSegment))
-                {
-                    try
+                using var headCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                headCts.CancelAfter(ProbeHeadTimeout);
+                headResponse = await SendWithHttp3FallbackAsync(
+                    client,
+                    () =>
                     {
-                        using var rangeHintResp = await SendWithHttp3FallbackAsync(
-                            client,
-                            () =>
-                            {
-                                var req = CreateRequest(HttpMethod.Get, headFinalUri, request.Headers, request.Cookies, request.Auth);
-                                req.Headers.Range = new RangeHeaderValue(0, 0);
-                                return req;
-                            },
-                            HttpCompletionOption.ResponseHeadersRead,
-                            ct).ConfigureAwait(false);
+                        var req = CreateRequest(HttpMethod.Head, uri, request.Headers, request.Cookies, request.Auth);
+                        // Close probe connection immediately so strict limit_conn=1 hosts (e.g. Fshare)
+                        // do not count the idle HEAD socket against the download connection quota.
+                        req.Headers.ConnectionClose = true;
+                        return req;
+                    },
+                    HttpCompletionOption.ResponseHeadersRead,
+                    headCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // HEAD timed out (common on live relay / streaming servers that ignore HEAD) — fall back to GET Range.
+            }
+            catch (HttpRequestException) when (!ct.IsCancellationRequested)
+            {
+                // HEAD rejected/reset at transport layer — fall back cleanly to GET Range.
+            }
 
-                        if (rangeHintResp.IsSuccessStatusCode)
+            using (headResponse)
+            {
+                if (headResponse is not null &&
+                    headResponse.IsSuccessStatusCode &&
+                    headResponse.Content.Headers.ContentLength is long headLength &&
+                    headLength >= 0)
+                {
+                    var acceptsRanges = headResponse.Headers.AcceptRanges.Any(
+                        static r => string.Equals(r, "bytes", StringComparison.OrdinalIgnoreCase));
+
+                    var headFinalUri = headResponse.RequestMessage?.RequestUri ?? uri;
+                    var headMime = headResponse.Content.Headers.ContentType?.MediaType;
+                    var cdFromHead = ExtractContentDispositionFilename(headResponse);
+                    var headPathSegment = Path.GetFileName(Uri.UnescapeDataString(headFinalUri.AbsolutePath));
+
+                    var suggestedName = ResolveFilename(headResponse, headFinalUri, request.Filename);
+                    var finalUrl = headFinalUri.AbsoluteUri;
+                    var eTag = headResponse.Headers.ETag?.ToString();
+                    var lastMod = headResponse.Content.Headers.LastModified?.ToString("R", CultureInfo.InvariantCulture);
+                    var mimeType = headMime;
+                    var httpVer = headResponse.Version.ToString();
+
+                    // Many CDNs (including Google Drive) omit Content-Disposition on HEAD and only emit it on GET.
+                    if (cdFromHead is null &&
+                        IsGenericOrExtensionlessName(request.Filename) &&
+                        IsGenericOrExtensionlessName(headPathSegment))
+                    {
+                        try
                         {
-                            var rangeFinalUri = rangeHintResp.RequestMessage?.RequestUri ?? headFinalUri;
-                            var rangeMime = rangeHintResp.Content.Headers.ContentType?.MediaType;
-                            var resolvedFromRange = ResolveFilename(rangeHintResp, rangeFinalUri, request.Filename);
-                            if (!IsGenericOrExtensionlessName(resolvedFromRange) ||
-                                ExtractContentDispositionFilename(rangeHintResp) is not null)
-                            {
-                                suggestedName = resolvedFromRange;
-                            }
-                            else if (!string.IsNullOrWhiteSpace(rangeMime))
-                            {
-                                suggestedName = EnsureExtensionFromMimeType(suggestedName, rangeMime);
-                            }
+                            using var hintCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                            hintCts.CancelAfter(ProbeHeadTimeout);
+                            using var rangeHintResp = await SendWithHttp3FallbackAsync(
+                                client,
+                                () =>
+                                {
+                                    var req = CreateRequest(HttpMethod.Get, headFinalUri, request.Headers, request.Cookies, request.Auth);
+                                    req.Headers.Range = new RangeHeaderValue(0, 0);
+                                    return req;
+                                },
+                                HttpCompletionOption.ResponseHeadersRead,
+                                hintCts.Token).ConfigureAwait(false);
 
-                            if (!string.IsNullOrWhiteSpace(rangeMime))
+                            if (rangeHintResp.IsSuccessStatusCode)
                             {
-                                mimeType = rangeMime;
-                            }
+                                var rangeFinalUri = rangeHintResp.RequestMessage?.RequestUri ?? headFinalUri;
+                                var rangeMime = rangeHintResp.Content.Headers.ContentType?.MediaType;
+                                var resolvedFromRange = ResolveFilename(rangeHintResp, rangeFinalUri, request.Filename);
+                                if (!IsGenericOrExtensionlessName(resolvedFromRange) ||
+                                    ExtractContentDispositionFilename(rangeHintResp) is not null)
+                                {
+                                    suggestedName = resolvedFromRange;
+                                }
+                                else if (!string.IsNullOrWhiteSpace(rangeMime))
+                                {
+                                    suggestedName = EnsureExtensionFromMimeType(suggestedName, rangeMime);
+                                }
 
-                            if (rangeHintResp.StatusCode == HttpStatusCode.PartialContent)
-                            {
-                                acceptsRanges = true;
-                            }
+                                if (!string.IsNullOrWhiteSpace(rangeMime))
+                                {
+                                    mimeType = rangeMime;
+                                }
 
-                            finalUrl = rangeFinalUri.AbsoluteUri;
+                                if (rangeHintResp.StatusCode == HttpStatusCode.PartialContent)
+                                {
+                                    acceptsRanges = true;
+                                }
+
+                                finalUrl = rangeFinalUri.AbsoluteUri;
+                            }
+                        }
+                        catch (Exception) when (!ct.IsCancellationRequested)
+                        {
+                            // Keep HEAD metadata cleanly if server rejects follow-up GET Range probe.
                         }
                     }
-                    catch (Exception) when (!ct.IsCancellationRequested)
+
+                    return new ProbeResult(
+                        TotalBytes: headLength,
+                        SupportsRanges: acceptsRanges && headLength > 0,
+                        SuggestedFilename: suggestedName,
+                        ETag: eTag,
+                        LastModified: lastMod,
+                        MimeType: mimeType,
+                        FinalUrl: finalUrl,
+                        NegotiatedHttpVersion: httpVer);
+                }
+            }
+
+            // Fallback probe using GET Range: bytes=0-0 (bounded timeout so servers never hang forever in Probing).
+            HttpResponseMessage? rangeResponse = null;
+            try
+            {
+                using var rangeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                rangeCts.CancelAfter(ProbeRangeTimeout);
+                rangeResponse = await SendWithHttp3FallbackAsync(
+                    client,
+                    () =>
                     {
-                        // Keep HEAD metadata cleanly if server rejects follow-up GET Range probe.
-                    }
+                        var req = CreateRequest(HttpMethod.Get, uri, request.Headers, request.Cookies, request.Auth);
+                        req.Headers.Range = new RangeHeaderValue(0, 0);
+                        req.Headers.ConnectionClose = true;
+                        return req;
+                    },
+                    HttpCompletionOption.ResponseHeadersRead,
+                    rangeCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Bounded fallback: let DownloadAsync attempt a plain single-stream GET without Range.
+                var fallbackSeg = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+                var fallbackName = !string.IsNullOrWhiteSpace(request.Filename)
+                    ? SanitizeFilename(request.Filename)
+                    : (!string.IsNullOrWhiteSpace(fallbackSeg) ? SanitizeFilename(fallbackSeg) : "download.bin");
+                return new ProbeResult(
+                    TotalBytes: -1,
+                    SupportsRanges: false,
+                    SuggestedFilename: fallbackName,
+                    ETag: null,
+                    LastModified: null,
+                    MimeType: null,
+                    FinalUrl: uri.AbsoluteUri,
+                    NegotiatedHttpVersion: null);
+            }
+
+            using (rangeResponse)
+            {
+                // Servers that explicitly reject Range probes (416 / 405 / 501) may still serve a plain single-stream GET.
+                if (rangeResponse.StatusCode is HttpStatusCode.RequestedRangeNotSatisfiable
+                    or HttpStatusCode.MethodNotAllowed
+                    or HttpStatusCode.NotImplemented)
+                {
+                    var fallbackUri = rangeResponse.RequestMessage?.RequestUri ?? uri;
+                    var fallbackName = ResolveFilename(rangeResponse, fallbackUri, request.Filename);
+                    return new ProbeResult(
+                        TotalBytes: -1,
+                        SupportsRanges: false,
+                        SuggestedFilename: fallbackName,
+                        ETag: null,
+                        LastModified: null,
+                        MimeType: rangeResponse.Content.Headers.ContentType?.MediaType,
+                        FinalUrl: fallbackUri.AbsoluteUri,
+                        NegotiatedHttpVersion: rangeResponse.Version.ToString());
                 }
 
-                return new ProbeResult(
-                    TotalBytes: headLength,
-                    SupportsRanges: acceptsRanges && headLength > 0,
-                    SuggestedFilename: suggestedName,
-                    ETag: eTag,
-                    LastModified: lastMod,
-                    MimeType: mimeType,
-                    FinalUrl: finalUrl,
-                    NegotiatedHttpVersion: httpVer);
-            }
+                rangeResponse.EnsureSuccessStatusCode();
 
-            // Fallback probe using GET Range: bytes=0-0 (handles servers rejecting HEAD or omitting Content-Length).
-            using var rangeResponse = await SendWithHttp3FallbackAsync(
-                client,
-                () =>
+                long totalBytes = -1;
+                var supportsRanges = false;
+
+                if (rangeResponse.StatusCode == HttpStatusCode.PartialContent)
                 {
-                    var req = CreateRequest(HttpMethod.Get, uri, request.Headers, request.Cookies, request.Auth);
-                    req.Headers.Range = new RangeHeaderValue(0, 0);
-                    return req;
-                },
-                HttpCompletionOption.ResponseHeadersRead,
-                ct).ConfigureAwait(false);
+                    supportsRanges = true;
+                    totalBytes = rangeResponse.Content.Headers.ContentRange?.Length ?? -1;
+                }
+                else if (rangeResponse.Content.Headers.ContentLength is long fullLen)
+                {
+                    totalBytes = fullLen;
+                    supportsRanges = rangeResponse.Headers.AcceptRanges.Any(
+                        static r => string.Equals(r, "bytes", StringComparison.OrdinalIgnoreCase)) && fullLen > 0;
+                }
 
-            rangeResponse.EnsureSuccessStatusCode();
+                var effectiveUri = rangeResponse.RequestMessage?.RequestUri ?? uri;
+                var name = ResolveFilename(rangeResponse, effectiveUri, request.Filename);
+                var effectiveUrl = effectiveUri.AbsoluteUri;
 
-            long totalBytes = -1;
-            var supportsRanges = false;
-
-            if (rangeResponse.StatusCode == HttpStatusCode.PartialContent)
-            {
-                supportsRanges = true;
-                totalBytes = rangeResponse.Content.Headers.ContentRange?.Length ?? -1;
+                return new ProbeResult(
+                    TotalBytes: totalBytes,
+                    SupportsRanges: supportsRanges && totalBytes > 0,
+                    SuggestedFilename: name,
+                    ETag: rangeResponse.Headers.ETag?.ToString(),
+                    LastModified: rangeResponse.Content.Headers.LastModified?.ToString("R", CultureInfo.InvariantCulture),
+                    MimeType: rangeResponse.Content.Headers.ContentType?.MediaType,
+                    FinalUrl: effectiveUrl,
+                    NegotiatedHttpVersion: rangeResponse.Version.ToString());
             }
-            else if (rangeResponse.Content.Headers.ContentLength is long fullLen)
-            {
-                totalBytes = fullLen;
-                supportsRanges = rangeResponse.Headers.AcceptRanges.Any(
-                    static r => string.Equals(r, "bytes", StringComparison.OrdinalIgnoreCase)) && fullLen > 0;
-            }
-
-            var effectiveUri = rangeResponse.RequestMessage?.RequestUri ?? uri;
-            var name = ResolveFilename(rangeResponse, effectiveUri, request.Filename);
-            var effectiveUrl = effectiveUri.AbsoluteUri;
-
-            return new ProbeResult(
-                TotalBytes: totalBytes,
-                SupportsRanges: supportsRanges && totalBytes > 0,
-                SuggestedFilename: name,
-                ETag: rangeResponse.Headers.ETag?.ToString(),
-                LastModified: rangeResponse.Content.Headers.LastModified?.ToString("R", CultureInfo.InvariantCulture),
-                MimeType: rangeResponse.Content.Headers.ContentType?.MediaType,
-                FinalUrl: effectiveUrl,
-                NegotiatedHttpVersion: rangeResponse.Version.ToString());
         }
         finally
         {
@@ -917,9 +1025,25 @@ public sealed class HttpProtocolHandler : IDownloadProtocolHandler, IDisposable
             return req;
         }
 
-        using var response = useParallelTcpConnections
-            ? await SendParallelSegmentRequestAsync(client, BuildSegmentRequest, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false)
-            : await SendWithHttp3FallbackAsync(client, BuildSegmentRequest, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        HttpResponseMessage response;
+        var headerTimeoutSeconds = Math.Max(20, context.ReadTimeoutSeconds);
+        using (var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            headerCts.CancelAfter(TimeSpan.FromSeconds(headerTimeoutSeconds));
+            try
+            {
+                response = useParallelTcpConnections
+                    ? await SendParallelSegmentRequestAsync(client, BuildSegmentRequest, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false)
+                    : await SendWithHttp3FallbackAsync(client, BuildSegmentRequest, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"Server did not send HTTP response headers within {headerTimeoutSeconds}s (host may require direct browser relay or expired one-time link).");
+            }
+        }
+
+        using var ownedResponse = response;
 
         if (response.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.RequestedRangeNotSatisfiable)
         {
@@ -974,6 +1098,14 @@ public sealed class HttpProtocolHandler : IDownloadProtocolHandler, IDisposable
         if (response.StatusCode == HttpStatusCode.PartialContent)
         {
             ValidatePartialContentConsistency(context.Item, response);
+        }
+        else if (context.Item.TotalBytes <= 0 &&
+                 response.StatusCode == HttpStatusCode.OK &&
+                 response.Content.Headers.ContentLength is long liveLen &&
+                 liveLen > 0)
+        {
+            // Populate real file size live when ProbeAsync skipped HEAD/Range for a one-shot relay stream.
+            context.Item.TotalBytes = liveLen;
         }
 
         workerBudget.BeginHealthyStream();

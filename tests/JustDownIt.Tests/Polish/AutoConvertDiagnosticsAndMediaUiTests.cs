@@ -7,11 +7,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using JustDownIt.Core.Abstractions;
 using JustDownIt.Core.Automation;
+using JustDownIt.Core.Engine;
 using JustDownIt.Core.Media;
 using JustDownIt.Core.Models;
+using JustDownIt.Core.Protocols;
 using JustDownIt.Core.Text;
+using JustDownIt.Core.Updates;
 using JustDownIt.Desktop.Services;
 using JustDownIt.Desktop.ViewModels;
+using JustDownIt.WebApi;
 using Microsoft.Extensions.Logging.Abstractions;
 using Serilog.Core;
 using Serilog.Events;
@@ -567,6 +571,254 @@ public sealed class AutoConvertDiagnosticsAndMediaUiTests : IDisposable
         Assert.Contains("Meiryo UI", ff.Source, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Malgun Gothic", ff.Source, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Leelawadee UI", ff.Source, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task HttpProtocolHandler_SendAnywhereOneShotRelay_SkipsHeadProbeAndStreamsSingleConnection()
+    {
+        var sendAnywhereUri = new Uri("https://file-sg1.send-anywhere.com/web/v1/key/123456/download");
+        var estmobUri = new Uri("https://relay.estmob.com/transfer/abc123");
+        var normalUri = new Uri("https://releases.ubuntu.com/24.04/ubuntu.iso");
+
+        Assert.True(HttpProtocolHandler.IsOneShotOrLiveRelayHost(sendAnywhereUri));
+        Assert.True(HttpProtocolHandler.IsOneShotOrLiveRelayHost(estmobUri));
+        Assert.False(HttpProtocolHandler.IsOneShotOrLiveRelayHost(normalUri));
+
+        using var handler = new HttpProtocolHandler(NullLogger<HttpProtocolHandler>.Instance);
+        // Must return instantaneously WITHOUT making any network HEAD/Range request that would hang or expire the key.
+        var probe = await handler.ProbeAsync(
+            new DownloadRequest
+            {
+                Url = sendAnywhereUri.AbsoluteUri,
+                SaveDirectory = _tempDir,
+                Filename = "Send Anywhere (2026-12-15).zip"
+            },
+            CancellationToken.None);
+
+        Assert.Equal(-1, probe.TotalBytes);
+        Assert.False(probe.SupportsRanges);
+        Assert.Equal("Send Anywhere (2026-12-15).zip", probe.SuggestedFilename);
+        Assert.Equal(sendAnywhereUri.AbsoluteUri, probe.FinalUrl);
+    }
+
+    [Fact]
+    public void EmbeddedMediaStreamResolver_ExtractsMotchillHlsStreamTitleAndThumbnail_AndSkipsBlankPlaceholder()
+    {
+        Assert.True(EmbeddedMediaStreamResolver.ShouldAttemptFallback("https://motchilly.xyz/phim/tru-ac-nhan-gian/tap-full"));
+        Assert.False(EmbeddedMediaStreamResolver.ShouldAttemptFallback("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        Assert.False(EmbeddedMediaStreamResolver.ShouldAttemptFallback("https://s6.kkphimplayer6.com/20260206/KuWPy2nG/index.m3u8"));
+
+        const string sampleHtml = """
+            <!doctype html>
+            <html>
+            <head>
+              <title>Xem Phim Trừ Ác Nhân Gian Tập Full Vietsub - Motchill</title>
+              <meta property="og:title" content="Xem Phim Trừ Ác Nhân Gian Tập Full Vietsub - Motchill" />
+              <meta property="og:image" content="http://motchilly.xyz/storage/hinh-anh/tru-ac-nhan-gian-thumb.jpg" />
+            </head>
+            <body>
+              <a onclick="chooseStreamingServer(this)"
+                 data-type="m3u8"
+                 data-id="24444"
+                 data-link="https://s6.kkphimplayer6.com/20260206/KuWPy2nG/index.m3u8"
+                 class="streaming-server current btn-sv btn btn-primary">Server #1</a>
+              <a onclick="chooseStreamingServer(this)"
+                 data-type="embed"
+                 data-id="24446"
+                 data-link="https://s3.streamvsmov.com/video/f9312bfb-3b25-41a4-8f7b-372acfe97c5d"
+                 class="streaming-server btn-sv btn btn-primary">Server #2</a>
+              <script>
+                const fake = { file: "/themes/motchill/static/player/1s_blank.mp4" };
+              </script>
+            </body>
+            </html>
+            """;
+
+        var resolved = EmbeddedMediaStreamResolver.ExtractFromHtml(
+            sampleHtml,
+            new Uri("https://motchilly.xyz/phim/tru-ac-nhan-gian/tap-full"));
+
+        Assert.Equal("Xem Phim Trừ Ác Nhân Gian Tập Full Vietsub - Motchill", resolved.Title);
+        Assert.Equal("https://motchilly.xyz/storage/hinh-anh/tru-ac-nhan-gian-thumb.jpg", resolved.ThumbnailUrl);
+        Assert.True(resolved.Candidates.Count >= 1);
+        Assert.Equal("https://s6.kkphimplayer6.com/20260206/KuWPy2nG/index.m3u8", resolved.Candidates[0].StreamUrl);
+        Assert.Equal("hls", resolved.Candidates[0].StreamKind);
+        Assert.Equal("https://motchilly.xyz/", resolved.Candidates[0].Referer);
+        Assert.DoesNotContain(resolved.Candidates, c => c.StreamUrl.Contains("1s_blank.mp4", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void YtDlpParser_HlsFormatWithoutVcodecAndTildeSpacedProgress_ParsesAsVideoWithEstimatedSize()
+    {
+        const string hlsJson = """
+            {
+              "id": "index",
+              "title": "index",
+              "duration": 4450,
+              "formats": [
+                {
+                  "format_id": "3500",
+                  "ext": "mp4",
+                  "protocol": "m3u8_native",
+                  "width": 1920,
+                  "height": 820,
+                  "tbr": 3500.0
+                }
+              ],
+              "subtitles": {}
+            }
+            """;
+
+        var info = YtDlpParser.ParseInfoJson(hlsJson, "https://motchilly.xyz/phim/tru-ac-nhan-gian/tap-full");
+        Assert.Single(info.Formats);
+        var opt = info.Formats[0];
+        Assert.Equal("3500", opt.FormatId);
+        Assert.Equal(820, opt.Height);
+        Assert.True(opt.FileSizeBytes is > 1_900_000_000 and < 2_000_000_000);
+
+        var row = new MediaFormatRowViewModel(opt, "https://motchilly.xyz/thumb.jpg");
+        Assert.False(row.IsAudioOnly);
+        Assert.Equal("Video24", row.IconSymbol);
+        Assert.Contains("820p", row.QualityDisplay, StringComparison.Ordinal);
+        Assert.DoesNotContain("video-only", row.QualityDisplay, StringComparison.OrdinalIgnoreCase);
+
+        Assert.True(YtDlpParser.TryParseProgressLine(
+            "[download]   2.5% of ~ 883.61MiB at  113.72KiB/s ETA Unknown (frag 28/1113)",
+            out var update));
+        Assert.NotNull(update);
+        Assert.Equal(2.5, update!.Percent, 2);
+        Assert.True(update.TotalBytes > 800_000_000);
+        Assert.True(update.SpeedBytesPerSecond > 100_000);
+        Assert.Null(update.Eta);
+    }
+
+    [Fact]
+    public void YtDlpMediaEngine_BuildDownloadArguments_UsesSanitizedSuggestedTitleAndConcurrentFragments()
+    {
+        var engine = new YtDlpMediaEngine(new StubDownloadRepository());
+        var args = engine.BuildDownloadArguments(new MediaDownloadRequest(
+            Url: "https://s6.kkphimplayer6.com/20260206/KuWPy2nG/index.m3u8",
+            SaveDirectory: _tempDir,
+            FormatId: "3500",
+            SuggestedTitle: "Xem Phim: Trừ Ác Nhân Gian / Tập Full?"));
+
+        Assert.Contains("--concurrent-fragments 8", args, StringComparison.Ordinal);
+        Assert.Contains("Xem Phim Trừ Ác Nhân Gian Tập Full.%(ext)s", args, StringComparison.Ordinal);
+        Assert.DoesNotContain("%(title)s", args, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CjkStreamingPlatforms_CanonicalizeUrls_ResolveDefaultReferers_AndRouteToMediaEngine()
+    {
+        Assert.Equal(
+            "https://www.bilibili.com/video/BV1xx411c7mD?p=3",
+            YtDlpMediaEngine.CanonicalizeMediaUrl("https://www.bilibili.com/video/BV1xx411c7mD?p=3&spm_id_from=333.1007&vd_source=abc"));
+
+        Assert.Equal(
+            "https://www.douyin.com/video/7412345678901234567",
+            YtDlpMediaEngine.CanonicalizeMediaUrl("https://www.douyin.com/discover?modal_id=7412345678901234567"));
+
+        Assert.Equal("https://www.bilibili.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://www.bilibili.com/video/BV1xx411c7mD"));
+        Assert.Equal("https://www.iqiyi.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://www.iqiyi.com/v_19rrk3abc.html"));
+        Assert.Equal("https://www.iq.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://www.iq.com/play/sample-12345"));
+        Assert.Equal("https://v.youku.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://v.youku.com/v_show/id_XMTIzNDU=.html"));
+        Assert.Equal("https://v.qq.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://v.qq.com/x/cover/mzc00200abc/z0045xyz.html"));
+        Assert.Equal("https://wetv.vip/", YtDlpMediaEngine.ResolveDefaultReferer("https://wetv.vip/en/play/abc123/def456"));
+        Assert.Equal("https://www.mgtv.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://www.mgtv.com/b/123456/789012.html"));
+
+        string[] platformUrls =
+        [
+            "https://www.bilibili.com/bangumi/play/ep12345",
+            "https://b23.tv/abc123",
+            "https://www.iqiyi.com/v_19rrk3abc.html",
+            "https://www.iq.com/play/sample-12345",
+            "https://v.youku.com/v_show/id_XMTIzNDU=.html",
+            "https://v.qq.com/x/cover/mzc00200abc/z0045xyz.html",
+            "https://wetv.vip/en/play/abc123/def456",
+            "https://www.mgtv.com/b/123456/789012.html",
+            "https://www.acfun.cn/v/ac123456"
+        ];
+        foreach (var u in platformUrls)
+        {
+            Assert.True(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri(u), null, null), $"Expected media routing for {u}");
+        }
+
+        var drmErr = YtDlpMediaEngine.ExtractCleanErrorMessage("ERROR: [iq.com] This video is DRM protected", 1);
+        Assert.Contains("DRM", drmErr, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Widevine", drmErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SecurityHardening_BlocksCommandInjection_ZipSlip_Ssrf_DnsRebinding_AndUnsafeMime()
+    {
+        // 1. Command injection neutralization in PostProcessor RunCommand placeholders
+        var safeCmd = PostProcessor.BuildSafePostProcessCommand(
+            "echo {name} {file}",
+            @"C:\Downloads\movie & calc.exe %COMSPEC%.mp4",
+            @"C:\Downloads",
+            "movie & calc.exe | whoami %COMSPEC%",
+            ".mp4");
+        Assert.DoesNotContain('&', safeCmd);
+        Assert.DoesNotContain('|', safeCmd);
+        Assert.DoesNotContain('%', safeCmd);
+
+        // 2. Zip Slip traversal & untrusted update host protection in GitHubAppUpdater
+        var evilZip = Path.Combine(_tempDir, "evil-update.zip");
+        using (var zip = ZipFile.Open(evilZip, ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("../../pwned.dll");
+            using var sw = new StreamWriter(entry.Open());
+            sw.Write("malicious");
+        }
+
+        var extractDest = Path.Combine(_tempDir, "extract-dest");
+        Directory.CreateDirectory(extractDest);
+        Assert.Throws<InvalidDataException>(() => GitHubAppUpdater.ExtractZipSafely(evilZip, extractDest));
+        Assert.False(File.Exists(Path.Combine(_tempDir, "pwned.dll")));
+
+        Assert.True(GitHubAppUpdater.IsTrustedUpdateAssetUri(new Uri("https://github.com/longtygu/JustDownIt/releases/download/v0.2.8/setup.exe")));
+        Assert.True(GitHubAppUpdater.IsTrustedUpdateAssetUri(new Uri("https://release-assets.githubusercontent.com/file.zip")));
+        Assert.False(GitHubAppUpdater.IsTrustedUpdateAssetUri(new Uri("http://github.com/longtygu/JustDownIt/releases/download/v0.2.8/setup.exe")));
+        Assert.False(GitHubAppUpdater.IsTrustedUpdateAssetUri(new Uri("https://evil.example.com/setup.exe")));
+
+        // 3. SSRF private/loopback guard in EmbeddedMediaStreamResolver
+        Assert.False(EmbeddedMediaStreamResolver.IsSafePublicUri(new Uri("http://127.0.0.1:17891/ipc")));
+        Assert.False(EmbeddedMediaStreamResolver.IsSafePublicUri(new Uri("http://localhost/admin")));
+        Assert.False(EmbeddedMediaStreamResolver.IsSafePublicUri(new Uri("http://169.254.169.254/latest/meta-data/")));
+        Assert.False(EmbeddedMediaStreamResolver.IsSafePublicUri(new Uri("http://192.168.1.1/")));
+        Assert.False(EmbeddedMediaStreamResolver.IsSafePublicUri(new Uri("http://10.0.0.5/")));
+        Assert.True(EmbeddedMediaStreamResolver.IsSafePublicUri(new Uri("https://example.com/watch")));
+
+        // 4. Loopback IPC bridge DNS rebinding, CRLF origin injection & URL scheme guards
+        Assert.True(NamedPipeIpcServer.IsAllowedLoopbackHostHeader("127.0.0.1:17891"));
+        Assert.True(NamedPipeIpcServer.IsAllowedLoopbackHostHeader("localhost:17891"));
+        Assert.False(NamedPipeIpcServer.IsAllowedLoopbackHostHeader("evil.com:17891"));
+        Assert.True(NamedPipeIpcServer.IsAllowedExtensionOrigin("chrome-extension://abcdefghijklmnop"));
+        Assert.False(NamedPipeIpcServer.IsAllowedExtensionOrigin("https://evil.com"));
+        Assert.False(NamedPipeIpcServer.IsAllowedExtensionOrigin("chrome-extension://abcdefghijklmnop\r\nX-Injected: 1"));
+        Assert.True(NamedPipeIpcServer.IsAllowedDownloadScheme("https"));
+        Assert.False(NamedPipeIpcServer.IsAllowedDownloadScheme("file"));
+        Assert.False(NamedPipeIpcServer.IsAllowedDownloadScheme("javascript"));
+
+        // 5. Loopback preview XSS Content-Type & remote filename traversal guards
+        Assert.Equal("application/octet-stream", HttpPartPreviewServer.SanitizePreviewContentType("text/html; charset=utf-8"));
+        Assert.Equal("application/octet-stream", HttpPartPreviewServer.SanitizePreviewContentType("image/svg+xml"));
+        Assert.Equal("video/mp4", HttpPartPreviewServer.SanitizePreviewContentType("video/mp4"));
+        Assert.Equal("evil.exe", RemoteWebHostService.SanitizeRemoteFilename(@"..\..\Windows\System32\evil.exe"));
+        Assert.Equal("download.bin", RemoteWebHostService.SanitizeRemoteFilename(".."));
+    }
+
+    private sealed class StubDownloadRepository : IDownloadRepository
+    {
+        public Task<DownloadItem?> GetByIdAsync(string id, CancellationToken ct = default) => Task.FromResult<DownloadItem?>(null);
+        public Task<IReadOnlyList<DownloadItem>> GetAllAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DownloadItem>>([]);
+        public Task UpsertAsync(DownloadItem item, CancellationToken ct = default) => Task.CompletedTask;
+        public Task UpdateProgressAsync(string id, long downloadedBytes, DownloadStatus status, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DeleteAsync(string id, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<DownloadChunk>> GetChunksAsync(string downloadId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DownloadChunk>>([]);
+        public Task SaveChunksAsync(string downloadId, IReadOnlyList<DownloadChunk> chunks, CancellationToken ct = default) => Task.CompletedTask;
+        public Task AppendLogAsync(string downloadId, string level, string message, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<DownloadLogEntry>> GetLogsAsync(string downloadId, int limit = 200, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DownloadLogEntry>>([]);
     }
 
     private sealed class InMemoryCategoryRuleRepo : ICategoryRuleRepository

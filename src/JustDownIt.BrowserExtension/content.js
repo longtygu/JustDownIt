@@ -58,7 +58,7 @@
   function collectVideosDeep(root = document, out = [], depth = 0) {
     if (!root || depth > 8) return out;
     try {
-      for (const v of root.querySelectorAll("video")) {
+      for (const v of root.querySelectorAll("video, bwp-video")) {
         out.push(v);
       }
       for (const el of root.querySelectorAll("*")) {
@@ -77,14 +77,18 @@
     const host = window.location.hostname.toLowerCase();
     const ytId = extractYouTubeVideoId(pageUrl);
 
-    const ytTitleEl = document.querySelector("h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1");
+    const ytTitleEl = document.querySelector(
+      "h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1, h1.video-title, h1.video_title"
+    );
     const rawTitle =
       (ytTitleEl && ytTitleEl.textContent && ytTitleEl.textContent.trim()) ||
       getMetaContent('meta[property="og:title"]') ||
       getMetaContent('meta[name="twitter:title"]') ||
       document.title ||
       "";
-    const title = rawTitle.replace(/\s*-\s*YouTube$/i, "").trim();
+    const title = rawTitle
+      .replace(/(?:\s*-\s*YouTube|_哔哩哔哩_bilibili|\s*[-_]\s*(?:爱奇艺|iQIYI|优酷|Youku|腾讯视频|WeTV|芒果TV))$/i, "")
+      .trim();
 
     const videos = collectVideosDeep();
     let poster = "";
@@ -107,15 +111,56 @@
       }
 
       for (const candidate of candidates) {
-        if (/^https?:\/\//i.test(candidate) && !directSources.some((d) => d.url === candidate)) {
+        if (
+          /^https?:\/\//i.test(candidate) &&
+          !/(?:1s_blank|blank|empty|spacer)\.mp4(\?|$)/i.test(candidate) &&
+          !directSources.some((d) => d.url === candidate)
+        ) {
+          const isHls = /\.m3u8(\?|$)/i.test(candidate);
+          const isDash = /\.mpd(\?|$)/i.test(candidate);
           const quality = v.videoHeight ? `${v.videoHeight}p` : "";
           directSources.push({
             url: candidate,
+            type: isHls ? "hls" : (isDash ? "dash" : "video"),
             quality,
-            mime: "video/mp4"
+            mime: isHls ? "application/vnd.apple.mpegurl" : (isDash ? "application/dash+xml" : "video/mp4")
           });
         }
       }
+    }
+
+    // Detect embedded HLS/DASH server attributes on movie/anime streaming pages (OphimCMS/Motchill/KKPhim)
+    try {
+      const serverEls = document.querySelectorAll(
+        '.streaming-server[data-link], [data-type="m3u8"][data-link], [data-type="mpd"][data-link], [data-link*=".m3u8"], [data-m3u8], [data-src*=".m3u8"]'
+      );
+      for (const el of serverEls) {
+        const raw =
+          el.getAttribute("data-link") ||
+          el.getAttribute("data-m3u8") ||
+          el.getAttribute("data-src") ||
+          "";
+        if (!raw) continue;
+        let abs = "";
+        try {
+          abs = new URL(raw.trim(), window.location.href).href;
+        } catch {
+          continue;
+        }
+        const dt = (el.getAttribute("data-type") || "").toLowerCase();
+        const isHls = dt === "m3u8" || /\.m3u8(\?|$)/i.test(abs);
+        const isDash = dt === "mpd" || /\.mpd(\?|$)/i.test(abs);
+        if ((isHls || isDash) && /^https?:\/\//i.test(abs) && !directSources.some((d) => d.url === abs)) {
+          directSources.push({
+            url: abs,
+            type: isHls ? "hls" : "dash",
+            quality: el.textContent?.trim()?.slice(0, 24) || (isHls ? "HLS" : "DASH"),
+            mime: isHls ? "application/vnd.apple.mpegurl" : "application/dash+xml"
+          });
+        }
+      }
+    } catch {
+      // Ignore DOM query errors.
     }
 
     let thumbnail =
@@ -164,10 +209,31 @@
       }
     }
 
-    const isKnownVideoPage =
+    // Canonicalize Bilibili (?p=N preserved, tracking params stripped) and Douyin modal_id URLs
+    try {
+      const parsedCur = new URL(resolvedPageUrl);
+      if (/(?:^|\.)bilibili\.com$/i.test(host) && /\/video\/(?:BV[0-9A-Za-z]+|av\d+)/i.test(parsedCur.pathname)) {
+        const part = parsedCur.searchParams.get("p");
+        parsedCur.search = part && /^\d+$/.test(part) ? `?p=${part}` : "";
+        parsedCur.hash = "";
+        resolvedPageUrl = parsedCur.toString();
+      } else if (/(?:^|\.)douyin\.com$/i.test(host)) {
+        const modalId = parsedCur.searchParams.get("modal_id");
+        if (modalId && /^\d{15,22}$/.test(modalId)) {
+          resolvedPageUrl = `https://www.douyin.com/video/${modalId}`;
+        }
+      }
+    } catch {
+      // Keep original URL.
+    }
+
+    const isDedicatedPlatformPage =
       Boolean(ytId) ||
-      /(vimeo\.com\/\d+|tiktok\.com\/.*\/video\/\d+|facebook\.com\/.*\/(videos|reel|watch)|fb\.watch|instagram\.com\/(reel|p|tv)\/|x\.com\/.*\/status\/|twitter\.com\/.*\/status\/|reddit\.com\/r\/.*\/comments\/|bilibili\.com\/video|dailymotion\.com\/video|twitch\.tv\/videos|kick\.com\/|rumble\.com\/|streamable\.com\/|douyin\.com\/)/i.test(resolvedPageUrl) ||
-      (!isTikTokFeedPage && videos.length > 0);
+      /(vimeo\.com\/\d+|tiktok\.com\/.*\/video\/\d+|facebook\.com\/.*\/(videos|reel|watch)|fb\.watch|instagram\.com\/(reel|p|tv)\/|x\.com\/.*\/status\/|twitter\.com\/.*\/status\/|reddit\.com\/r\/.*\/comments\/|bilibili\.com\/(?:video|bangumi\/play|cheese\/play|list)\/|bilibili\.tv\/.*\/(?:video|play)\/|b23\.tv\/|iqiyi\.com\/(?:v|w|a)_|iq\.com\/(?:play|album)\/|youku\.com\/(?:v_show\/id_|mid_video\/id_|video\?vid=)|v\.qq\.com\/x\/(?:cover|page)\/|wetv\.vip\/.*\/play\/|mgtv\.com\/b\/|acfun\.cn\/(?:v\/ac|bangumi\/aa)|sohu\.com\/v\/|viki\.com\/videos\/|nicovideo\.jp\/watch\/|dailymotion\.com\/video|twitch\.tv\/videos|kick\.com\/|rumble\.com\/|streamable\.com\/|douyin\.com\/video\/|xiaohongshu\.com\/(?:explore|discovery\/item)\/)/i.test(resolvedPageUrl);
+
+    const isKnownVideoPage =
+      isDedicatedPlatformPage ||
+      (!isTikTokFeedPage && (videos.length > 0 || directSources.length > 0));
 
     return {
       pageUrl: resolvedPageUrl,
@@ -176,6 +242,7 @@
       thumbnail,
       duration,
       isKnownVideoPage,
+      isDedicatedPlatformPage,
       isYouTube: Boolean(ytId),
       directSources
     };

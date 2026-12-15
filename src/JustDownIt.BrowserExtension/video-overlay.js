@@ -40,7 +40,7 @@
   const hiddenElements = new WeakSet();
 
   const KNOWN_VIDEO_SITE_RE =
-    /(youtube\.com|youtu\.be|tiktok\.com|vimeo\.com|facebook\.com|fb\.watch|bilibili\.com|dailymotion\.com|twitch\.tv|x\.com|twitter\.com|instagram\.com|reddit\.com|soundcloud\.com|rumble\.com|odysee\.com|kick\.com|threads\.net|pinterest\.com|linkedin\.com|douyin\.com|xiaohongshu\.com|weibo\.com|nicovideo\.jp|streamable\.com|ok\.ru|vk\.com)/i;
+    /(youtube\.com|youtu\.be|tiktok\.com|vimeo\.com|facebook\.com|fb\.watch|bilibili\.com|bilibili\.tv|b23\.tv|iqiyi\.com|iq\.com|youku\.com|v\.qq\.com|wetv\.vip|mgtv\.com|acfun\.cn|sohu\.com|viki\.com|dailymotion\.com|twitch\.tv|x\.com|twitter\.com|instagram\.com|reddit\.com|soundcloud\.com|rumble\.com|odysee\.com|kick\.com|threads\.net|pinterest\.com|linkedin\.com|douyin\.com|xiaohongshu\.com|weibo\.com|nicovideo\.jp|streamable\.com|ok\.ru|vk\.com)/i;
 
   function normalizeHost(input) {
     if (!input) return "";
@@ -72,12 +72,12 @@
     return true;
   }
 
-  // Recursively collect <video> and <audio controls> across light DOM and open Shadow Roots
+  // Recursively collect <video>, Bilibili's custom <bwp-video>, and <audio controls> across light DOM and open Shadow Roots
   // (covers Reddit <shreddit-player>, Vimeo, Bilibili, Cloudflare Stream, custom web players).
   function collectMediaElements(root = document, out = [], depth = 0) {
     if (!root || depth > 8) return out;
     try {
-      const media = root.querySelectorAll("video, audio[controls]");
+      const media = root.querySelectorAll("video, bwp-video, audio[controls]");
       for (const el of media) {
         out.push(el);
       }
@@ -121,7 +121,7 @@
   function isEligibleMedia(el) {
     if (!el || hiddenElements.has(el) || !el.isConnected) return false;
     const tag = el.tagName;
-    if (tag !== "VIDEO" && tag !== "AUDIO") return false;
+    if (tag !== "VIDEO" && tag !== "AUDIO" && tag !== "BWP-VIDEO") return false;
 
     const rect = el.getBoundingClientRect();
     if (tag === "AUDIO") {
@@ -166,15 +166,64 @@
     return url;
   }
 
+  function isBlankPlaceholderUrl(url) {
+    return /(?:1s_blank|blank|empty|spacer)\.mp4(\?|$)/i.test(url || "");
+  }
+
+  function extractDomEmbeddedStream() {
+    const selectors = [
+      '.streaming-server.btn-active[data-link]',
+      '.streaming-server.current[data-link]',
+      '[data-type="m3u8"][data-link]',
+      '[data-type="mpd"][data-link]',
+      '[data-link*=".m3u8"]',
+      '[data-src*=".m3u8"]',
+      '[data-file*=".m3u8"]',
+      '[data-m3u8]'
+    ];
+    for (const sel of selectors) {
+      let nodes;
+      try {
+        nodes = document.querySelectorAll(sel);
+      } catch {
+        continue;
+      }
+      for (const node of nodes) {
+        const raw =
+          node.getAttribute("data-link") ||
+          node.getAttribute("data-m3u8") ||
+          node.getAttribute("data-src") ||
+          node.getAttribute("data-file") ||
+          "";
+        if (!raw) continue;
+        let abs = "";
+        try {
+          abs = new URL(raw.trim().replace(/^http:\/\//i, window.location.protocol === "https:" ? "https://" : "http://"), window.location.href).href;
+        } catch {
+          continue;
+        }
+        if (/^https?:\/\//i.test(abs) && (/\.(m3u8|mpd)(\?|$)/i.test(abs) || node.getAttribute("data-type") === "m3u8")) {
+          return abs;
+        }
+      }
+    }
+    return "";
+  }
+
   function pickBestSniffedStream(streams, pageUrl) {
     if (!Array.isArray(streams) || streams.length === 0) return null;
-    const valid = streams.filter((s) => s && typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url !== pageUrl);
+    const valid = streams.filter(
+      (s) => s && typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url !== pageUrl && !isBlankPlaceholderUrl(s.url)
+    );
     if (valid.length === 0) return null;
 
-    // Prefer HLS/DASH playlists first, then direct video files (avoiding tiny .ts/.m4s segment chunks)
+    // Prefer HLS/DASH master playlists first, then direct video files (avoiding tiny .ts/.m4s segment chunks)
     const score = (s) => {
       const u = s.url.toLowerCase();
-      if (s.type === "hls" || u.includes(".m3u8")) return 100;
+      if (s.type === "hls" || u.includes(".m3u8")) {
+        const isVariant = /\/(?:\d+kb|\d+p|hls|chunklist|tracks)/i.test(u);
+        return isVariant ? 98 : 102;
+      }
       if (s.type === "dash" || u.includes(".mpd")) return 95;
       if (/\.(ts|m4s)(\?|$)/i.test(u)) return 10;
       if (u.includes(".fbcdn.net/") && u.includes(".mp4")) return 88;
@@ -186,6 +235,30 @@
 
     valid.sort((a, b) => score(b) - score(a));
     return valid[0];
+  }
+
+  function canonicalizePlatformUrl(urlStr, host) {
+    if (!urlStr) return "";
+    try {
+      const u = new URL(urlStr);
+      // Bilibili: strip tracking query params while preserving multi-part episode parameter (?p=N)
+      if (/(?:^|\.)bilibili\.com$/i.test(host) && /\/video\/(?:BV[0-9A-Za-z]+|av\d+)/i.test(u.pathname)) {
+        const part = u.searchParams.get("p");
+        u.search = part && /^\d+$/.test(part) ? `?p=${part}` : "";
+        u.hash = "";
+        return u.toString();
+      }
+      // Douyin feed/search modal -> canonical direct video permalink
+      if (/(?:^|\.)douyin\.com$/i.test(host)) {
+        const modalId = u.searchParams.get("modal_id");
+        if (modalId && /^\d{15,22}$/.test(modalId)) {
+          return `https://www.douyin.com/video/${modalId}`;
+        }
+      }
+    } catch {
+      // Keep original URL.
+    }
+    return urlStr;
   }
 
   function isSpecificPlatformVideoUrl(urlStr, host) {
@@ -207,6 +280,45 @@
     }
     if (/(?:^|\.)reddit\.com$/i.test(host)) {
       return /\/comments\/[a-z0-9]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)bilibili\.com$|^b23\.tv$/i.test(host)) {
+      return /(?:\/video\/(?:BV[0-9A-Za-z]+|av\d+)|\/bangumi\/play\/(?:ep|ss)\d+|\/cheese\/play\/(?:ep|ss)\d+|\/list\/|b23\.tv\/[A-Za-z0-9]+)/i.test(urlStr);
+    }
+    if (/(?:^|\.)bilibili\.tv$/i.test(host)) {
+      return /\/(?:video|play)\/\d+/i.test(urlStr);
+    }
+    if (/(?:^|\.)iqiyi\.com$/i.test(host)) {
+      return /\/(?:v|w|a)_[A-Za-z0-9]+\.html/i.test(urlStr);
+    }
+    if (/(?:^|\.)iq\.com$/i.test(host)) {
+      return /\/(?:play|album)\//i.test(urlStr);
+    }
+    if (/(?:^|\.)youku\.com$/i.test(host)) {
+      return /(?:\/v_show\/id_[A-Za-z0-9=]+|\/mid_video\/id_[A-Za-z0-9=]+|[?&]vid=[A-Za-z0-9=]+)/i.test(urlStr);
+    }
+    if (/(?:^|\.)v\.qq\.com$/i.test(host)) {
+      return /\/x\/(?:cover|page)\/[A-Za-z0-9_-]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)wetv\.vip$/i.test(host)) {
+      return /\/play\/[A-Za-z0-9_-]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)mgtv\.com$/i.test(host)) {
+      return /\/b\/\d+\/\d+\.html/i.test(urlStr);
+    }
+    if (/(?:^|\.)acfun\.cn$/i.test(host)) {
+      return /\/(?:v\/ac\d+|bangumi\/aa\d+)/i.test(urlStr);
+    }
+    if (/(?:^|\.)sohu\.com$/i.test(host)) {
+      return /\/(?:v|n)\/[A-Za-z0-9=_-]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)viki\.com$/i.test(host)) {
+      return /\/videos\/\d+/i.test(urlStr);
+    }
+    if (/(?:^|\.)douyin\.com$/i.test(host)) {
+      return /(?:\/video\/\d+|[?&]modal_id=\d+)/i.test(urlStr);
+    }
+    if (/(?:^|\.)xiaohongshu\.com$/i.test(host)) {
+      return /\/(?:explore|discovery\/item)\/[A-Za-z0-9]+/i.test(urlStr);
     }
     return true;
   }
@@ -334,9 +446,13 @@
     const pageUrl = window.location.href;
     const host = window.location.hostname;
     const isYouTube = /(?:^|\.)youtube\.com$|^youtu\.be$/i.test(host);
-    const ytTitle = document.querySelector("h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1")?.textContent?.trim();
+    const ytTitle = document.querySelector(
+      "h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1, h1.video-title, .player-title h1, h1.video_title"
+    )?.textContent?.trim();
     const ogTitle = document.querySelector('meta[property="og:title"]')?.getAttribute("content")?.trim();
-    let title = (ytTitle || ogTitle || document.title || "").replace(/\s*-\s*YouTube$/i, "").trim();
+    let title = (ytTitle || ogTitle || document.title || "")
+      .replace(/(?:\s*-\s*YouTube|_哔哩哔哩_bilibili|\s*[-_]\s*(?:爱奇艺|iQIYI|优酷|Youku|腾讯视频|WeTV|芒果TV))$/i, "")
+      .trim();
 
     let directUrl = "";
     if (el) {
@@ -349,7 +465,7 @@
         // Ignore.
       }
       for (const cand of candidates) {
-        if (typeof cand === "string" && /^https?:\/\//i.test(cand) && !cand.startsWith("blob:")) {
+        if (typeof cand === "string" && /^https?:\/\//i.test(cand) && !cand.startsWith("blob:") && !isBlankPlaceholderUrl(cand)) {
           directUrl = normalizeDirectStreamUrl(cand);
           break;
         }
@@ -358,9 +474,11 @@
 
     const isFacebookStory = /(?:^|\.)facebook\.com$/i.test(host) && /\/stories\//i.test(pageUrl);
     const isKnownVideoSite = isYouTube || KNOWN_VIDEO_SITE_RE.test(host);
-    const hasSpecificPageUrl = !isFacebookStory && isSpecificPlatformVideoUrl(pageUrl, host);
+    // Only treat the webpage URL itself as a canonical yt-dlp target on known major video platforms.
+    // Generic movie/anime streaming sites (e.g. Motchill / OphimCMS / JWPlayer) must prefer sniffed HLS/DASH/MP4 streams.
+    const hasSpecificPageUrl = isKnownVideoSite && !isFacebookStory && isSpecificPlatformVideoUrl(pageUrl, host);
 
-    let canonicalPlatformUrl = hasSpecificPageUrl ? pageUrl : "";
+    let canonicalPlatformUrl = hasSpecificPageUrl ? canonicalizePlatformUrl(pageUrl, host) : "";
     if (isKnownVideoSite && !hasSpecificPageUrl && !isFacebookStory) {
       const card = resolveFeedCardContext(el, pageUrl, host);
       if (card.resolvedUrl) {
@@ -375,6 +493,14 @@
     let sniffedBest = null;
     if (!canonicalPlatformUrl && !directUrl) {
       sniffedBest = pickBestSniffedStream(sniffedStreams, pageUrl);
+    }
+
+    // Also inspect DOM data-link / data-m3u8 attributes (covers OphimCMS/Motchill/KKPhim before/during playback)
+    if (!canonicalPlatformUrl && !directUrl && !sniffedBest) {
+      const domStream = extractDomEmbeddedStream();
+      if (domStream) {
+        directUrl = domStream;
+      }
     }
 
     let targetUrl;

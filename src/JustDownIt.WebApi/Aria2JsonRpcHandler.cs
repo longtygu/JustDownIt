@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,6 +16,8 @@ namespace JustDownIt.WebApi;
 /// </summary>
 internal sealed class Aria2JsonRpcHandler
 {
+    private const int MaxAuthFailuresPerMinute = 20;
+    private static readonly TimeSpan AuthWindowDuration = TimeSpan.FromMinutes(1);
     private static readonly string[] Aria2EnabledFeatures = ["Async DNS", "BitTorrent", "HTTPS", "Message Digest"];
 
     private readonly IDownloadEngine _engine;
@@ -22,6 +25,7 @@ internal sealed class Aria2JsonRpcHandler
     private readonly ICategorizationService _categorizer;
     private readonly PortableSettings _settings;
     private readonly byte[] _expectedTokenBytes;
+    private readonly ConcurrentDictionary<string, AuthFailureWindow> _authFailures = new(StringComparer.Ordinal);
 
     public Aria2JsonRpcHandler(
         IDownloadEngine engine,
@@ -49,6 +53,14 @@ internal sealed class Aria2JsonRpcHandler
 
         var headerAuthenticated = context.Items.TryGetValue("JustDownIt.ApiKeyAuthenticated", out var flag) &&
                                   flag is true;
+        var clientKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (!headerAuthenticated && IsAuthRateLimited(clientKey))
+        {
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await context.Response.WriteAsJsonAsync(BuildError(null, 1, "Too many failed authentication attempts."), ct)
+                .ConfigureAwait(false);
+            return;
+        }
 
         JsonDocument doc;
         try
@@ -69,19 +81,19 @@ internal sealed class Aria2JsonRpcHandler
                 var results = new List<object>();
                 foreach (var item in doc.RootElement.EnumerateArray())
                 {
-                    results.Add(await DispatchSingleAsync(item, headerAuthenticated, ct).ConfigureAwait(false));
+                    results.Add(await DispatchSingleAsync(item, headerAuthenticated, clientKey, ct).ConfigureAwait(false));
                 }
 
                 await context.Response.WriteAsJsonAsync(results, ct).ConfigureAwait(false);
                 return;
             }
 
-            var response = await DispatchSingleAsync(doc.RootElement, headerAuthenticated, ct).ConfigureAwait(false);
+            var response = await DispatchSingleAsync(doc.RootElement, headerAuthenticated, clientKey, ct).ConfigureAwait(false);
             await context.Response.WriteAsJsonAsync(response, ct).ConfigureAwait(false);
         }
     }
 
-    private async Task<object> DispatchSingleAsync(JsonElement req, bool headerAuthenticated, CancellationToken ct)
+    private async Task<object> DispatchSingleAsync(JsonElement req, bool headerAuthenticated, string clientKey, CancellationToken ct)
     {
         object? id = req.TryGetProperty("id", out var idEl) ? ExtractId(idEl) : null;
         var method = req.TryGetProperty("method", out var mEl) ? mEl.GetString() : null;
@@ -97,8 +109,14 @@ internal sealed class Aria2JsonRpcHandler
         var paramOffset = 0;
         if (!headerAuthenticated)
         {
+            if (IsAuthRateLimited(clientKey))
+            {
+                return BuildError(id, 1, "Too many failed authentication attempts.");
+            }
+
             if (rawParams.Count == 0 || rawParams[0].ValueKind != JsonValueKind.String)
             {
+                RecordAuthFailure(clientKey);
                 return BuildError(id, 1, "Unauthorized");
             }
 
@@ -107,9 +125,11 @@ internal sealed class Aria2JsonRpcHandler
             if (providedBytes.Length != _expectedTokenBytes.Length ||
                 !CryptographicOperations.FixedTimeEquals(providedBytes, _expectedTokenBytes))
             {
+                RecordAuthFailure(clientKey);
                 return BuildError(id, 1, "Unauthorized");
             }
 
+            _authFailures.TryRemove(clientKey, out _);
             paramOffset = 1;
         }
         else if (rawParams.Count > 0 &&
@@ -453,4 +473,39 @@ internal sealed class Aria2JsonRpcHandler
         jsonrpc = "2.0",
         error = new { code, message }
     };
+
+    private bool IsAuthRateLimited(string clientKey)
+    {
+        if (!_authFailures.TryGetValue(clientKey, out var window))
+        {
+            return false;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (now - window.WindowStartUtc >= AuthWindowDuration)
+        {
+            _authFailures.TryRemove(clientKey, out _);
+            return false;
+        }
+
+        return window.Count >= MaxAuthFailuresPerMinute;
+    }
+
+    private void RecordAuthFailure(string clientKey)
+    {
+        if (_authFailures.Count > 256)
+        {
+            _authFailures.Clear();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        _authFailures.AddOrUpdate(
+            clientKey,
+            _ => new AuthFailureWindow(now, 1),
+            (_, existing) => now - existing.WindowStartUtc >= AuthWindowDuration
+                ? new AuthFailureWindow(now, 1)
+                : existing with { Count = existing.Count + 1 });
+    }
+
+    private sealed record AuthFailureWindow(DateTimeOffset WindowStartUtc, int Count);
 }

@@ -351,6 +351,14 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                     headers[key] = val;
                 }
 
+                headers.TryGetValue("Host", out var hostHeader);
+                if (!IsAllowedLoopbackHostHeader(hostHeader))
+                {
+                    await WriteHttpResponseAsync(stream, 403, "Forbidden", null, "{\"ok\":false,\"message\":\"Invalid Host header.\"}", requestToken)
+                        .ConfigureAwait(false);
+                    return;
+                }
+
                 headers.TryGetValue("Origin", out var origin);
                 if (!IsAllowedExtensionOrigin(origin))
                 {
@@ -359,7 +367,7 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                     return;
                 }
 
-                var corsOrigin = string.IsNullOrWhiteSpace(origin) ? "*" : origin;
+                var corsOrigin = string.IsNullOrWhiteSpace(origin) ? null : origin.Trim();
 
                 if (string.Equals(method, "OPTIONS", StringComparison.OrdinalIgnoreCase))
                 {
@@ -440,17 +448,75 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
         return -1;
     }
 
-    private static bool IsAllowedExtensionOrigin(string? origin)
+    internal static bool IsAllowedLoopbackHostHeader(string? hostHeader)
+    {
+        if (string.IsNullOrWhiteSpace(hostHeader))
+        {
+            return true;
+        }
+
+        var trimmed = hostHeader.Trim();
+        if (trimmed.IndexOfAny(['\r', '\n', ' ', '\t', '/', '@']) >= 0)
+        {
+            return false;
+        }
+
+        var hostPart = trimmed;
+        if (trimmed.StartsWith('['))
+        {
+            var closeBracket = trimmed.IndexOf(']');
+            if (closeBracket < 0)
+            {
+                return false;
+            }
+
+            hostPart = trimmed[1..closeBracket];
+        }
+        else
+        {
+            var colon = trimmed.IndexOf(':');
+            if (colon >= 0)
+            {
+                hostPart = trimmed[..colon];
+            }
+        }
+
+        return string.Equals(hostPart, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(hostPart, "localhost", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(hostPart, "::1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsAllowedExtensionOrigin(string? origin)
     {
         if (string.IsNullOrWhiteSpace(origin))
         {
             return true;
         }
 
-        return origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
-               origin.StartsWith("moz-extension://", StringComparison.OrdinalIgnoreCase) ||
-               origin.StartsWith("edge-extension://", StringComparison.OrdinalIgnoreCase) ||
-               origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase);
+        var trimmed = origin.Trim();
+        if (trimmed.IndexOfAny(['\r', '\n', '\0', ' ', '\t']) >= 0)
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var originUri))
+        {
+            return false;
+        }
+
+        var schemeAllowed =
+            string.Equals(originUri.Scheme, "chrome-extension", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(originUri.Scheme, "moz-extension", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(originUri.Scheme, "edge-extension", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(originUri.Scheme, "extension", StringComparison.OrdinalIgnoreCase);
+
+        if (!schemeAllowed || string.IsNullOrWhiteSpace(originUri.Host))
+        {
+            return false;
+        }
+
+        return originUri.Host.Length is >= 8 and <= 64 &&
+               originUri.Host.All(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
     }
 
     private static async Task WriteHttpResponseAsync(
@@ -614,6 +680,15 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                     return JsonSerializer.Serialize(new IpcAckPayload("error", envelope.RequestId, false, Message: "Invalid download URL."));
                 }
 
+                if (!IsAllowedDownloadScheme(uri.Scheme))
+                {
+                    return JsonSerializer.Serialize(new IpcAckPayload("error", envelope.RequestId, false, Message: "Unsupported URL scheme."));
+                }
+
+                var safeReferer = SanitizeHeaderValue(envelope.Referer);
+                var safeUserAgent = SanitizeHeaderValue(envelope.UserAgent);
+                var safeCookies = SanitizeHeaderValue(envelope.Cookies);
+
                 if ((string.Equals(envelope.Type, "download_media", StringComparison.OrdinalIgnoreCase) ||
                      IsMediaPlatformOrStreamUrl(uri, envelope.StreamType, envelope.MimeType)) &&
                     MediaDownloadRequested is not null)
@@ -623,9 +698,9 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                         new BrowserMediaDownloadRequestedEventArgs(
                             url: uri.AbsoluteUri,
                             title: envelope.PageTitle ?? envelope.Filename,
-                            cookies: envelope.Cookies,
-                            referer: envelope.Referer,
-                            userAgent: envelope.UserAgent,
+                            cookies: safeCookies,
+                            referer: safeReferer,
+                            userAgent: safeUserAgent,
                             streamType: envelope.StreamType,
                             formatPreset: envelope.FormatPreset));
 
@@ -641,22 +716,27 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                 {
                     foreach (var (k, v) in envelope.Headers)
                     {
-                        headers[k] = v;
+                        var cleanK = SanitizeHeaderValue(k);
+                        var cleanV = SanitizeHeaderValue(v);
+                        if (!string.IsNullOrWhiteSpace(cleanK) && cleanV is not null)
+                        {
+                            headers[cleanK] = cleanV;
+                        }
                     }
                 }
 
-                if (!string.IsNullOrWhiteSpace(envelope.UserAgent))
+                if (!string.IsNullOrWhiteSpace(safeUserAgent))
                 {
-                    headers["User-Agent"] = envelope.UserAgent;
+                    headers["User-Agent"] = safeUserAgent;
                 }
 
-                if (!string.IsNullOrWhiteSpace(envelope.Referer))
+                if (!string.IsNullOrWhiteSpace(safeReferer))
                 {
-                    headers["Referer"] = envelope.Referer;
+                    headers["Referer"] = safeReferer;
                 }
 
                 var browserProvidedName = !string.IsNullOrWhiteSpace(envelope.Filename)
-                    ? Path.GetFileName(envelope.Filename.Trim())
+                    ? SanitizeLeafFilename(envelope.Filename)
                     : null;
                 var hasAuthoritativeFilename = !string.IsNullOrWhiteSpace(browserProvidedName) &&
                     !JustDownIt.Core.Protocols.HttpProtocolHandler.IsGenericOrExtensionlessName(browserProvidedName);
@@ -771,6 +851,21 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                host.Contains("tiktok.com", StringComparison.Ordinal) ||
                host.Contains("vimeo.com", StringComparison.Ordinal) ||
                host.Contains("bilibili.com", StringComparison.Ordinal) ||
+               host.Contains("bilibili.tv", StringComparison.Ordinal) ||
+               host == "b23.tv" ||
+               host.Contains("iqiyi.com", StringComparison.Ordinal) ||
+               host == "iq.com" ||
+               host.EndsWith(".iq.com", StringComparison.Ordinal) ||
+               host.Contains("youku.com", StringComparison.Ordinal) ||
+               host == "v.qq.com" ||
+               host.EndsWith(".v.qq.com", StringComparison.Ordinal) ||
+               host.Contains("wetv.vip", StringComparison.Ordinal) ||
+               host.Contains("mgtv.com", StringComparison.Ordinal) ||
+               host.Contains("acfun.cn", StringComparison.Ordinal) ||
+               host.Contains("sohu.com", StringComparison.Ordinal) ||
+               host.Contains("viki.com", StringComparison.Ordinal) ||
+               host.Contains("nicovideo.jp", StringComparison.Ordinal) ||
+               host.Contains("xiaohongshu.com", StringComparison.Ordinal) ||
                host.Contains("dailymotion.com", StringComparison.Ordinal) ||
                host.Contains("soundcloud.com", StringComparison.Ordinal) ||
                host.Contains("rumble.com", StringComparison.Ordinal) ||
@@ -793,6 +888,45 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                 full.Contains("/comments/", StringComparison.OrdinalIgnoreCase)) ||
                (host.Contains("twitch.tv", StringComparison.Ordinal) &&
                 full.Contains("/videos/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static bool IsAllowedDownloadScheme(string? scheme) =>
+        string.Equals(scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(scheme, Uri.UriSchemeFtp, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(scheme, "ftps", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(scheme, "sftp", StringComparison.OrdinalIgnoreCase);
+
+    private static string? SanitizeHeaderValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var cleaned = value.Replace("\r", string.Empty, StringComparison.Ordinal)
+                           .Replace("\n", string.Empty, StringComparison.Ordinal)
+                           .Replace("\0", string.Empty, StringComparison.Ordinal)
+                           .Trim();
+        return string.IsNullOrWhiteSpace(cleaned) ? null : cleaned;
+    }
+
+    private static string? SanitizeLeafFilename(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var leaf = Path.GetFileName(raw.Replace('/', '\\').Trim());
+        if (string.IsNullOrWhiteSpace(leaf) || leaf is "." or "..")
+        {
+            return null;
+        }
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(leaf.Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(cleaned) || cleaned is "." or ".." ? null : cleaned;
     }
 
     private static string ReadStagedExtensionVersion(string fallback)

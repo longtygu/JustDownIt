@@ -242,11 +242,12 @@ public sealed class PostProcessor : IPostProcessor
                             var fullFile = Path.GetFullPath(currentPath);
                             var dir = Path.GetDirectoryName(fullFile) ?? string.Empty;
                             var nameNoExt = Path.GetFileNameWithoutExtension(fullFile);
-                            var cmdExpanded = rule.CommandTemplate
-                                .Replace("{file}", $"\"{fullFile}\"", StringComparison.OrdinalIgnoreCase)
-                                .Replace("{dir}", $"\"{dir}\"", StringComparison.OrdinalIgnoreCase)
-                                .Replace("{name}", nameNoExt, StringComparison.OrdinalIgnoreCase)
-                                .Replace("{ext}", currentExt, StringComparison.OrdinalIgnoreCase);
+                            var cmdExpanded = BuildSafePostProcessCommand(rule.CommandTemplate, fullFile, dir, nameNoExt, currentExt);
+                            if (string.IsNullOrWhiteSpace(cmdExpanded))
+                            {
+                                diagnostics.Add($"Rule '{rule.Name}': skipped unsafe or empty command template.");
+                                break;
+                            }
 
                             var exitCode = await _processRunner("cmd.exe", $"/c {cmdExpanded}", ct).ConfigureAwait(false);
                             customRulesExecuted++;
@@ -269,6 +270,83 @@ public sealed class PostProcessor : IPostProcessor
             Converted: converted,
             ConvertedFilePath: convertedFilePath,
             CustomRulesExecuted: customRulesExecuted);
+    }
+
+    internal static string BuildSafePostProcessCommand(
+        string template,
+        string fullFile,
+        string dir,
+        string nameNoExt,
+        string currentExt)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return string.Empty;
+        }
+
+        // Prevent multi-line command injection via CR/LF in template.
+        var cleanTemplate = template.Replace("\r", string.Empty, StringComparison.Ordinal)
+                                    .Replace("\n", string.Empty, StringComparison.Ordinal)
+                                    .Trim();
+        if (string.IsNullOrWhiteSpace(cleanTemplate))
+        {
+            return string.Empty;
+        }
+
+        // Neutralize cmd.exe shell metacharacters in untrusted downloaded file names/paths
+        // so filenames like "video & calc.exe" or "%COMSPEC%" cannot execute arbitrary commands.
+        var safeFile = SanitizeCmdPathPlaceholder(fullFile);
+        var safeDir = SanitizeCmdPathPlaceholder(dir);
+        var safeName = SanitizeCmdTokenPlaceholder(nameNoExt);
+        var safeExt = SanitizeCmdTokenPlaceholder(currentExt);
+
+        return cleanTemplate
+            .Replace("{file}", $"\"{safeFile}\"", StringComparison.OrdinalIgnoreCase)
+            .Replace("{dir}", $"\"{safeDir}\"", StringComparison.OrdinalIgnoreCase)
+            .Replace("{name}", safeName, StringComparison.OrdinalIgnoreCase)
+            .Replace("{ext}", safeExt, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SanitizeCmdPathPlaceholder(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var sb = new System.Text.StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch is '"' or '%' or '!' or '&' or '|' or '<' or '>' or '^' or '\r' or '\n' or '\0')
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
+    private static string SanitizeCmdTokenPlaceholder(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var sb = new System.Text.StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch is '"' or '\'' or '`' or '%' or '!' or '&' or '|' or '<' or '>' or '^' or ';' or '(' or ')' or '\r' or '\n' or '\0')
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
     }
 
     internal static bool MatchesSourceExtensions(string fileExtension, string? sourceExtensions)

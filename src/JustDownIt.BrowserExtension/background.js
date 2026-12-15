@@ -7,6 +7,14 @@ const DEFAULT_EXTENSIONS = [
 ];
 
 const DEFAULT_IGNORED_DOMAINS = ["localhost", "127.0.0.1"];
+// One-shot P2P / on-the-fly relay transfer domains where Chrome has already opened and locked
+// the single-use stream before onDeterminingFilename fires; cancelling Chrome kills the relay token.
+const ONE_SHOT_RELAY_DOMAINS = [
+  "send-anywhere.com",
+  "sendanywhe.re",
+  "send-anywhere.net",
+  "estmob.com"
+];
 
 let config = {
   extensionEnabled: true,
@@ -442,6 +450,16 @@ function shouldInterceptDownload(downloadItem) {
     return false;
   }
 
+  // Send Anywhere uses single-use P2P/HTTP relay streams (and on-the-fly ZIP generation).
+  // Once Chrome starts the download, intercepting & cancelling Chrome's socket invalidates the
+  // relay transfer and causes external download managers to hang at Probing.
+  if (
+    isHostInList(url, ONE_SHOT_RELAY_DOMAINS) ||
+    isHostInList(downloadItem.referrer || "", ONE_SHOT_RELAY_DOMAINS)
+  ) {
+    return false;
+  }
+
   const mime = (downloadItem.mime || "").toLowerCase();
   if (mime === "text/html" || mime === "application/xhtml+xml") {
     return false;
@@ -606,6 +624,10 @@ function detectStreamType(url, contentType) {
     return null;
   }
 
+  if (/(?:1s_blank|blank|empty|spacer)\.mp4(\?|$)/i.test(lowerUrl)) {
+    return null;
+  }
+
   if (lowerUrl.includes(".m3u8") || lowerMime.includes("mpegurl")) {
     return "hls";
   }
@@ -669,17 +691,18 @@ function getCombinedMediaForTab(tabId, tabUrlFallback = "") {
     }
   }
 
-  // 2. Direct HTML5 <video> sources found by content.js
+  // 2. Direct HTML5 <video> or DOM-embedded HLS/DASH sources found by content.js
   if (meta && Array.isArray(meta.directSources)) {
     for (const src of meta.directSources) {
       if (!src.url || seenUrls.has(src.url)) {
         continue;
       }
       seenUrls.add(src.url);
+      const srcType = src.type || (/\.m3u8(\?|$)/i.test(src.url) ? "hls" : (/\.mpd(\?|$)/i.test(src.url) ? "dash" : "video"));
       results.push({
         url: src.url,
-        type: "video",
-        mime: src.mime || "video/mp4",
+        type: srcType,
+        mime: src.mime || (srcType === "hls" ? "application/vnd.apple.mpegurl" : "video/mp4"),
         filename: meta.title ? `${meta.title}.mp4` : "",
         title: meta.title || "",
         thumbnail: meta.thumbnail || "",
@@ -691,11 +714,19 @@ function getCombinedMediaForTab(tabId, tabUrlFallback = "") {
     }
   }
 
-  // 3. Known video platforms (YouTube, Vimeo, TikTok, Facebook, Bilibili...) -> show video card with thumbnail & title
-  // Skip prepending facebook.com/stories/ when we already sniffed direct fbcdn/MP4 video streams,
-  // since yt-dlp redirects /stories/ URLs to login.php.
+  // 3. Known video platforms (YouTube, Vimeo, TikTok, Facebook, Bilibili...) -> show video card with thumbnail & title.
+  // Skip prepending raw webpage URL when we already detected real HLS/DASH/MP4 streams on a generic streaming site
+  // (e.g. Motchill / OphimCMS) or on Facebook Stories (which redirect yt-dlp to login.php).
   const isFbStoryPage = Boolean(meta?.pageUrl && /facebook\.com\/stories\//i.test(meta.pageUrl));
-  if (meta && meta.isKnownVideoPage && meta.pageUrl && !seenUrls.has(meta.pageUrl) && !(isFbStoryPage && results.length > 0)) {
+  const shouldPrependPageCard =
+    meta &&
+    meta.isKnownVideoPage &&
+    meta.pageUrl &&
+    !seenUrls.has(meta.pageUrl) &&
+    !(isFbStoryPage && results.length > 0) &&
+    (Boolean(meta.isDedicatedPlatformPage) || results.length === 0);
+
+  if (shouldPrependPageCard) {
     results.unshift({
       url: meta.pageUrl,
       type: meta.isYouTube ? "youtube" : "video",

@@ -200,7 +200,8 @@ public sealed class HttpPartPreviewServer : IHttpPartPreviewServer
                 return;
             }
 
-            resp.ContentType = string.IsNullOrWhiteSpace(item.MimeType) ? "application/octet-stream" : item.MimeType;
+            resp.ContentType = SanitizePreviewContentType(item.MimeType);
+            resp.AddHeader("X-Content-Type-Options", "nosniff");
             resp.AddHeader("Accept-Ranges", "bytes");
 
             long start = 0;
@@ -340,6 +341,31 @@ public sealed class HttpPartPreviewServer : IHttpPartPreviewServer
         }
 
         return _engine.GetContiguousPreviewBytes(downloadId);
+    }
+
+    internal static string SanitizePreviewContentType(string? mimeType)
+    {
+        if (string.IsNullOrWhiteSpace(mimeType))
+        {
+            return "application/octet-stream";
+        }
+
+        var cleaned = mimeType.Split(';')[0].Trim();
+        if (string.IsNullOrWhiteSpace(cleaned) || cleaned.IndexOfAny(['\r', '\n', '\0']) >= 0)
+        {
+            return "application/octet-stream";
+        }
+
+        // Prevent active browser script execution on loopback preview origin.
+        if (cleaned.Contains("html", StringComparison.OrdinalIgnoreCase) ||
+            cleaned.Contains("svg", StringComparison.OrdinalIgnoreCase) ||
+            cleaned.Contains("javascript", StringComparison.OrdinalIgnoreCase) ||
+            cleaned.Contains("xml", StringComparison.OrdinalIgnoreCase))
+        {
+            return "application/octet-stream";
+        }
+
+        return cleaned;
     }
 
     private static int ReserveFreeLoopbackPort()

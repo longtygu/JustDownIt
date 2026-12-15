@@ -135,9 +135,9 @@ public sealed class GitHubAppUpdater : IAppUpdater, IDisposable
         }
 
         if (!Uri.TryCreate(update.DownloadUrl, UriKind.Absolute, out var downloadUri) ||
-            (downloadUri.Scheme != Uri.UriSchemeHttps && downloadUri.Scheme != Uri.UriSchemeHttp))
+            !IsTrustedUpdateAssetUri(downloadUri))
         {
-            return new AppUpdateInstallResult(false, false, "Invalid release asset download URL.");
+            return new AppUpdateInstallResult(false, false, "Untrusted or invalid release asset download URL.");
         }
 
         var safeTag = SanitizePathSegment(update.LatestVersion);
@@ -208,7 +208,7 @@ public sealed class GitHubAppUpdater : IAppUpdater, IDisposable
                 var extractDir = Path.Combine(stagingRoot, "extracted");
                 Directory.CreateDirectory(extractDir);
                 progress?.Report(new AppUpdateDownloadProgress(totalBytes, totalBytes, 100, "Extracting update package..."));
-                ZipFile.ExtractToDirectory(downloadedFilePath, extractDir, overwriteFiles: true);
+                ExtractZipSafely(downloadedFilePath, extractDir);
 
                 var payloadDir = ResolveExtractedPayloadRoot(extractDir);
                 var scriptPath = Path.Combine(stagingRoot, "apply-update.ps1");
@@ -529,6 +529,83 @@ public sealed class GitHubAppUpdater : IAppUpdater, IDisposable
             Start-Sleep -Seconds 2
             Remove-Item -LiteralPath $cleanupRoot -Recurse -Force -ErrorAction SilentlyContinue
             """;
+    }
+
+    internal static bool IsTrustedUpdateAssetUri(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+
+        // Allow loopback only for automated local mock tests.
+        if (uri.IsLoopback && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            return true;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        return host == "github.com" ||
+               host.EndsWith(".github.com", StringComparison.Ordinal) ||
+               host.EndsWith(".githubusercontent.com", StringComparison.Ordinal);
+    }
+
+    internal static void ExtractZipSafely(string zipPath, string destinationDir)
+    {
+        const int maxEntries = 5_000;
+        const long maxTotalUncompressedBytes = 2L * 1024 * 1024 * 1024; // 2 GiB guard
+
+        var fullDestRoot = Path.GetFullPath(destinationDir);
+        if (!fullDestRoot.EndsWith(Path.DirectorySeparatorChar))
+        {
+            fullDestRoot += Path.DirectorySeparatorChar;
+        }
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count > maxEntries)
+        {
+            throw new InvalidDataException($"Update archive contains too many entries ({archive.Entries.Count}).");
+        }
+
+        long totalUncompressed = 0;
+        foreach (var entry in archive.Entries)
+        {
+            var normalizedEntryName = entry.FullName.Replace('\\', '/');
+            if (string.IsNullOrEmpty(normalizedEntryName) ||
+                normalizedEntryName.StartsWith('/') ||
+                normalizedEntryName.Contains("..", StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Unsafe path detected in update archive entry: '{entry.FullName}'.");
+            }
+
+            var destinationPath = Path.GetFullPath(Path.Combine(fullDestRoot, entry.FullName));
+            if (!destinationPath.StartsWith(fullDestRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Zip Slip traversal blocked for update entry: '{entry.FullName}'.");
+            }
+
+            if (normalizedEntryName.EndsWith('/'))
+            {
+                Directory.CreateDirectory(destinationPath);
+                continue;
+            }
+
+            totalUncompressed += Math.Max(0, entry.Length);
+            if (totalUncompressed > maxTotalUncompressedBytes)
+            {
+                throw new InvalidDataException("Update archive exceeds maximum safe uncompressed size.");
+            }
+
+            var parentDir = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrEmpty(parentDir))
+            {
+                Directory.CreateDirectory(parentDir);
+            }
+
+            entry.ExtractToFile(destinationPath, overwrite: true);
+        }
     }
 
     private static string ResolveExtractedPayloadRoot(string extractDir)

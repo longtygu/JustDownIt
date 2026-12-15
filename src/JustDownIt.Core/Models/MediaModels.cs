@@ -19,7 +19,9 @@ public sealed record MediaInfo(
     TimeSpan? Duration,
     string? ThumbnailUrl,
     IReadOnlyList<MediaFormatOption> Formats,
-    IReadOnlyList<string> AvailableSubtitles);
+    IReadOnlyList<string> AvailableSubtitles,
+    string? ResolvedStreamUrl = null,
+    string? ResolvedReferer = null);
 
 public sealed record MediaDownloadRequest(
     string Url,
@@ -30,7 +32,8 @@ public sealed record MediaDownloadRequest(
     string? SubtitleLanguages = "en,vi",
     string? Cookies = null,
     string? Referer = null,
-    string? UserAgent = null);
+    string? UserAgent = null,
+    string? SuggestedTitle = null);
 
 public sealed record MediaProgressUpdate(
     double Percent,

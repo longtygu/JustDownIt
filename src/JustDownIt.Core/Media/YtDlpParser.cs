@@ -8,7 +8,7 @@ namespace JustDownIt.Core.Media;
 public static partial class YtDlpParser
 {
     [GeneratedRegex(
-        @"^\[download\]\s+(?<pct>\d+(?:\.\d+)?)%\s+of\s+~?(?<total>\d+(?:\.\d+)?)(?<tunit>[KMGTP]?i?B)\s+at\s+(?<speed>\d+(?:\.\d+)?)(?<sunit>[KMGTP]?i?B)/s(?:\s+ETA\s+(?<eta>\d{2}:\d{2}(?::\d{2})?))?",
+        @"^\[download\]\s+(?<pct>\d+(?:\.\d+)?)%\s+of\s+~?\s*(?<total>\d+(?:\.\d+)?)(?<tunit>[KMGTP]?i?B)\s+at\s+(?:(?<speed>\d+(?:\.\d+)?)(?<sunit>[KMGTP]?i?B)/s|Unknown\s*B/s)(?:\s+ETA\s+(?:(?<eta>\d{2}:\d{2}(?::\d{2})?)|Unknown))?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex ProgressRegex();
 
@@ -58,7 +58,24 @@ public static partial class YtDlpParser
                 var fps = TryGetDouble(f, "fps");
                 var hdr = TryGetString(f, "dynamic_range");
                 var size = TryGetInt64(f, "filesize") ?? TryGetInt64(f, "filesize_approx");
+                if (size is null or <= 0 && durationSecs is > 0)
+                {
+                    var tbr = TryGetDouble(f, "tbr");
+                    if (tbr is > 0)
+                    {
+                        size = (long)Math.Round(tbr.Value * 1000.0 / 8.0 * durationSecs.Value);
+                    }
+                }
+
                 var formatNote = TryGetString(f, "format_note");
+                var protocol = TryGetString(f, "protocol");
+                if (string.IsNullOrWhiteSpace(vcodec) &&
+                    (height is > 0 || width is > 0) &&
+                    !string.IsNullOrWhiteSpace(protocol) &&
+                    protocol.Contains("m3u8", StringComparison.OrdinalIgnoreCase))
+                {
+                    vcodec = "hls";
+                }
 
                 var resLabel = height is > 0
                     ? $"{height.Value}p"
@@ -182,15 +199,20 @@ public static partial class YtDlpParser
         }
 
         if (!double.TryParse(match.Groups["pct"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) ||
-            !double.TryParse(match.Groups["total"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var totalVal) ||
-            !double.TryParse(match.Groups["speed"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var speedVal))
+            !double.TryParse(match.Groups["total"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var totalVal))
         {
             return false;
         }
 
+        double speedBps = 0;
+        if (match.Groups["speed"].Success &&
+            double.TryParse(match.Groups["speed"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var speedVal))
+        {
+            speedBps = speedVal * GetUnitMultiplier(match.Groups["sunit"].Value);
+        }
+
         var totalBytes = (long)Math.Round(totalVal * GetUnitMultiplier(match.Groups["tunit"].Value));
         var downloadedBytes = (long)Math.Round(totalBytes * (Math.Clamp(pct, 0.0, 100.0) / 100.0));
-        var speedBps = speedVal * GetUnitMultiplier(match.Groups["sunit"].Value);
 
         TimeSpan? eta = null;
         if (match.Groups["eta"].Success)
