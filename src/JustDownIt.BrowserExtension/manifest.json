@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JustDownIt Browser Integration",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "description": "High-speed download capture, video thumbnail detector, per-site rules, and self-diagnostics for JustDownIt.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyx4LjIv8we7n8Af/4Iboa5aK53UWBmqepk51SxybcZ16nl8juhR04GcdXBFfpEyBQFGtbK1xRXd5XmvQJMGkSoLwphEJf6q8HJgSQ72sJ5klZj0tXNq/UCNQ2jh+r+uPu0kKd9LE6O2DVwKIcDWuckljanTvLNTfcAvbqRvCsTOgCtl2H5VdXJpvjCp/ddKqZ2Yig37BtjGgledEsmWyI66ye0qYTPeTDPM2b62ONU1trb60kp1ToxateOY1NPrxakPNg8h0xAIRQ3N7M2xytMwBcO8xOW27tVdIT3WOgqthOp5lXIjeDdlgmfxnS0zvS/hhDqdqAtvTfeTdZPkTNQIDAQAB",
   "icons": {

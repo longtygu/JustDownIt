@@ -118,15 +118,20 @@
       </div>
     </section>
 
-    <!-- Detected Video / Media Preview Cards -->
+    <!-- Detected Video / Audio / Media Preview Cards -->
     <section class="streams-section">
       <div class="section-head">
-        <h2>Video &amp; Luồng phát hiện được</h2>
+        <h2>Video &amp; Âm thanh phát hiện được</h2>
         <span id="streams-count" class="count-pill">0</span>
+      </div>
+      <div class="media-filter-tabs" role="tablist">
+        <button type="button" class="filter-tab active" data-filter="all">Tất cả</button>
+        <button type="button" class="filter-tab" data-filter="video">🎬 Video</button>
+        <button type="button" class="filter-tab" data-filter="audio">🎵 Âm thanh</button>
       </div>
       <ul id="streams-list"></ul>
       <div id="empty-streams" class="empty-box">
-        Chưa phát hiện video hoặc luồng media (HLS/DASH/MP4) trên tab này.
+        Chưa phát hiện video hoặc âm thanh (HLS/DASH/MP4/MP3/FLAC) trên tab này.
       </div>
     </section>
   </main>

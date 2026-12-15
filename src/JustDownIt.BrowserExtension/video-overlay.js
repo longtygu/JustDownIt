@@ -40,7 +40,7 @@
   const hiddenElements = new WeakSet();
 
   const KNOWN_VIDEO_SITE_RE =
-    /(youtube\.com|youtu\.be|tiktok\.com|vimeo\.com|facebook\.com|fb\.watch|bilibili\.com|bilibili\.tv|b23\.tv|iqiyi\.com|iq\.com|youku\.com|v\.qq\.com|wetv\.vip|mgtv\.com|acfun\.cn|sohu\.com|viki\.com|dailymotion\.com|twitch\.tv|x\.com|twitter\.com|instagram\.com|reddit\.com|soundcloud\.com|rumble\.com|odysee\.com|kick\.com|threads\.net|pinterest\.com|linkedin\.com|douyin\.com|xiaohongshu\.com|weibo\.com|nicovideo\.jp|streamable\.com|ok\.ru|vk\.com)/i;
+    /(youtube\.com|youtu\.be|tiktok\.com|vimeo\.com|facebook\.com|fb\.watch|bilibili\.com|bilibili\.tv|b23\.tv|iqiyi\.com|iq\.com|youku\.com|v\.qq\.com|wetv\.vip|mgtv\.com|acfun\.cn|sohu\.com|viki\.com|dailymotion\.com|twitch\.tv|x\.com|twitter\.com|instagram\.com|reddit\.com|soundcloud\.com|zingmp3\.vn|nhaccuatui\.com|bandcamp\.com|mixcloud\.com|audiomack\.com|music\.163\.com|y\.qq\.com|podcasts\.apple\.com|chiasenhac\.vn|rumble\.com|odysee\.com|kick\.com|threads\.net|pinterest\.com|linkedin\.com|douyin\.com|xiaohongshu\.com|weibo\.com|nicovideo\.jp|streamable\.com|ok\.ru|vk\.com)/i;
 
   function normalizeHost(input) {
     if (!input) return "";
@@ -319,6 +319,24 @@
     }
     if (/(?:^|\.)xiaohongshu\.com$/i.test(host)) {
       return /\/(?:explore|discovery\/item)\/[A-Za-z0-9]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)soundcloud\.com$/i.test(host)) {
+      return /soundcloud\.com\/[^/?#]+\/(?!sets\/?$|tracks\/?$|albums\/?$|reposts\/?$|likes\/?$)[^/?#]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)zingmp3\.vn$/i.test(host)) {
+      return /\/(?:bai-hat|album|playlist|video-clip)\//i.test(urlStr);
+    }
+    if (/(?:^|\.)nhaccuatui\.com$/i.test(host)) {
+      return /\/(?:bai-hat|playlist|video)\//i.test(urlStr);
+    }
+    if (/(?:^|\.)bandcamp\.com$/i.test(host)) {
+      return /\/(?:track|album)\//i.test(urlStr);
+    }
+    if (/(?:^|\.)mixcloud\.com$/i.test(host)) {
+      return /mixcloud\.com\/[^/?#]+\/[^/?#]+/i.test(urlStr);
+    }
+    if (/(?:^|\.)audiomack\.com$/i.test(host)) {
+      return /\/(?:song|album)\//i.test(urlStr);
     }
     return true;
   }
@@ -760,11 +778,19 @@
       menuEl.appendChild(sep);
     };
 
+    const isAudioTarget =
+      (activeTarget && activeTarget.tagName === "AUDIO") ||
+      payload.streamType === "audio" ||
+      /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(payload.url || "");
+
     if (payload.isDirectFile) {
-      addOption("Tải tệp video trực tiếp", "MP4", "best", () => triggerDownload("direct", payload.url, "video"));
+      const extBadge = (payload.url.match(/\.(mp4|webm|mkv|mp3|m4a|flac|ogg|opus|wav|aac)(\?|$)/i)?.[1] || (isAudioTarget ? "AUDIO" : "MP4")).toUpperCase();
+      addOption(isAudioTarget ? "Tải tệp âm thanh trực tiếp" : "Tải tệp video trực tiếp", extBadge, isAudioTarget ? "audio" : "best", () =>
+        triggerDownload("direct", payload.url, isAudioTarget ? "audio" : "video")
+      );
     } else if (payload.sniffedBest) {
       const tag = (payload.sniffedBest.type || "STREAM").toUpperCase();
-      addOption(`Tải luồng phát hiện (${tag})`, tag, "best", () =>
+      addOption(`Tải luồng phát hiện (${tag})`, tag, payload.sniffedBest.type === "audio" ? "audio" : "best", () =>
         triggerDownload(
           payload.sniffedBest.type === "hls" || payload.sniffedBest.type === "dash" ? "best" : "direct",
           payload.sniffedBest.url,
@@ -773,11 +799,16 @@
       );
     }
 
-    addOption("Chất lượng cao nhất (Auto Best)", "BEST", "best", () => triggerDownload("best"));
-    addOption("Tải Video Full HD", "1080p", "", () => triggerDownload("1080p"));
-    addOption("Tải Video HD nhẹ", "720p", "", () => triggerDownload("720p"));
+    if (!isAudioTarget) {
+      addOption("Chất lượng cao nhất (Auto Best)", "BEST", "best", () => triggerDownload("best"));
+      addOption("Tải Video Full HD", "1080p", "", () => triggerDownload("1080p"));
+      addOption("Tải Video HD nhẹ", "720p", "", () => triggerDownload("720p"));
+    }
     addOption("Chỉ tải âm thanh MP3", "MP3", "audio", () => triggerDownload("mp3"));
     addOption("Chỉ tải âm thanh M4A", "M4A", "audio", () => triggerDownload("m4a"));
+    if (isAudioTarget) {
+      addOption("Tải âm thanh Lossless FLAC", "FLAC", "audio", () => triggerDownload("flac"));
+    }
     addOption("Mở bảng chọn chất lượng & phụ đề...", "yt-dlp", "", () => triggerDownload("picker"));
 
     if (Array.isArray(sniffedStreams) && sniffedStreams.length > 0) {

@@ -102,7 +102,7 @@ public static partial class EmbeddedMediaStreamResolver
     ];
 
     [GeneratedRegex(
-        @"<meta\b[^>]*(?:property|name)\s*=\s*[""'](?<key>og:title|twitter:title|og:image|twitter:image)[""'][^>]*content\s*=\s*[""'](?<val>[^""']+)[""'][^>]*>|<meta\b[^>]*content\s*=\s*[""'](?<val2>[^""']+)[""'][^>]*(?:property|name)\s*=\s*[""'](?<key2>og:title|twitter:title|og:image|twitter:image)[""'][^>]*>",
+        @"<meta\b[^>]*(?:property|name)\s*=\s*[""'](?<key>og:title|twitter:title|og:image|twitter:image|og:video|og:video:url|og:video:secure_url|og:audio|og:audio:url|og:audio:secure_url)[""'][^>]*content\s*=\s*[""'](?<val>[^""']+)[""'][^>]*>|<meta\b[^>]*content\s*=\s*[""'](?<val2>[^""']+)[""'][^>]*(?:property|name)\s*=\s*[""'](?<key2>og:title|twitter:title|og:image|twitter:image|og:video|og:video:url|og:video:secure_url|og:audio|og:audio:url|og:audio:secure_url)[""'][^>]*>",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled)]
     private static partial Regex MetaTagRegex();
 
@@ -110,12 +110,12 @@ public static partial class EmbeddedMediaStreamResolver
     private static partial Regex HtmlTitleRegex();
 
     [GeneratedRegex(
-        @"<(?<tag>a|button|li|div|span|source|video|iframe)\b(?<attrs>[^>]{0,2000})>",
+        @"<(?<tag>a|button|li|div|span|source|video|audio|iframe)\b(?<attrs>[^>]{0,2000})>",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled)]
     private static partial Regex MediaElementTagRegex();
 
     [GeneratedRegex(
-        @"\b(?<name>data-link|data-src|data-url|data-file|data-video|data-source|data-m3u8|data-stream|data-embed|data-type|class|src|poster)\s*=\s*(?:""(?<val>[^""]*)""|'(?<val>[^']*)')",
+        @"\b(?<name>data-link|data-src|data-url|data-file|data-video|data-audio|data-mp3|data-source|data-m3u8|data-stream|data-embed|data-type|class|src|poster)\s*=\s*(?:""(?<val>[^""]*)""|'(?<val>[^']*)')",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex HtmlAttributeRegex();
 
@@ -125,9 +125,14 @@ public static partial class EmbeddedMediaStreamResolver
     private static partial Regex InlinePlaylistUrlRegex();
 
     [GeneratedRegex(
-        @"(?:file|source|src|url|video_url|stream_url|link_m3u8|link_mp4)\s*[:=]\s*[""'](?<url>(?:https?:)?(?:\\/\\/|//)[^""'<>]+?\.(?:m3u8|mpd|mp4|webm)(?:[^""'<>]*)?)[""']",
+        @"(?:file|source|src|url|video_url|audio_url|audio|mp3|m4a|flac|stream_url|contentUrl|link_m3u8|link_mp4|link_mp3)\s*[:=]\s*[""'](?<url>(?:https?:)?(?:\\/\\/|//)[^""'<>]+?\.(?:m3u8|mpd|mp4|m4v|webm|mp3|m4a|flac|ogg|oga|opus|wav|aac)(?:[^""'<>]*)?)[""']",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex InlineJsPlayerSourceRegex();
+
+    [GeneratedRegex(
+        @"""(?:contentUrl|embedUrl)""\s*:\s*""(?<url>(?:https?:)?(?:\\/\\/|//)[^""<>]+)""",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex JsonLdMediaUrlRegex();
 
     public static bool ShouldAttemptFallback(string url)
     {
@@ -146,10 +151,16 @@ public static partial class EmbeddedMediaStreamResolver
         if (path.EndsWith(".m3u8", StringComparison.Ordinal) ||
             path.EndsWith(".mpd", StringComparison.Ordinal) ||
             path.EndsWith(".mp4", StringComparison.Ordinal) ||
+            path.EndsWith(".m4v", StringComparison.Ordinal) ||
             path.EndsWith(".mkv", StringComparison.Ordinal) ||
             path.EndsWith(".webm", StringComparison.Ordinal) ||
             path.EndsWith(".mp3", StringComparison.Ordinal) ||
             path.EndsWith(".m4a", StringComparison.Ordinal) ||
+            path.EndsWith(".flac", StringComparison.Ordinal) ||
+            path.EndsWith(".ogg", StringComparison.Ordinal) ||
+            path.EndsWith(".opus", StringComparison.Ordinal) ||
+            path.EndsWith(".wav", StringComparison.Ordinal) ||
+            path.EndsWith(".aac", StringComparison.Ordinal) ||
             path.EndsWith(".ts", StringComparison.Ordinal))
         {
             return false;
@@ -263,6 +274,7 @@ public static partial class EmbeddedMediaStreamResolver
         string? twitterTitle = null;
         string? ogImage = null;
         string? twitterImage = null;
+        var ogMediaCandidates = new List<(string Url, string Kind, int Priority)>();
 
         foreach (Match m in MetaTagRegex().Matches(html))
         {
@@ -287,6 +299,22 @@ public static partial class EmbeddedMediaStreamResolver
                     break;
                 case "twitter:image" when twitterImage is null:
                     twitterImage = NormalizeMediaUrl(val, baseUri, upgradeSameHostHttps: true);
+                    break;
+                case "og:video" or "og:video:url" or "og:video:secure_url":
+                    if (LooksLikePlaylistUrl(val, ".m3u8"))
+                    {
+                        ogMediaCandidates.Add((val, "hls", 102));
+                    }
+                    else if (LooksLikeDirectVideoUrl(val))
+                    {
+                        ogMediaCandidates.Add((val, "video", 84));
+                    }
+                    break;
+                case "og:audio" or "og:audio:url" or "og:audio:secure_url":
+                    if (LooksLikeDirectAudioUrl(val) || val.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ogMediaCandidates.Add((val, "audio", 86));
+                    }
                     break;
             }
         }
@@ -321,6 +349,11 @@ public static partial class EmbeddedMediaStreamResolver
             {
                 candidates[normalized] = new EmbeddedStreamCandidate(normalized, pageReferer, kind, priority);
             }
+        }
+
+        foreach (var (ogUrl, ogKind, ogPrio) in ogMediaCandidates)
+        {
+            AddCandidate(ogUrl, ogKind, ogPrio);
         }
 
         // 1. Inspect structured HTML tags (streaming server buttons, <source>, <video>, <iframe>).
@@ -391,6 +424,12 @@ public static partial class EmbeddedMediaStreamResolver
                 {
                     AddCandidate(attrVal, "video", tagName is "source" or "video" ? 85 : 80);
                 }
+                else if (LooksLikeDirectAudioUrl(attrVal) ||
+                         tagName == "audio" && attrName == "src" ||
+                         attrName is "data-audio" or "data-mp3")
+                {
+                    AddCandidate(attrVal, "audio", tagName is "audio" or "source" ? 88 : 82);
+                }
                 else if (string.Equals(dataType, "embed", StringComparison.Ordinal) ||
                          string.Equals(attrName, "data-embed", StringComparison.Ordinal) ||
                          (tagName == "iframe" && attrName == "src"))
@@ -400,7 +439,7 @@ public static partial class EmbeddedMediaStreamResolver
             }
         }
 
-        // 2. Scan inline JavaScript player configs (JWPlayer, ArtPlayer, DPlayer, Video.js, JSON payloads).
+        // 2. Scan inline JavaScript player configs (JWPlayer, ArtPlayer, DPlayer, Video.js, Howler, JSON payloads).
         foreach (Match jsMatch in InlineJsPlayerSourceRegex().Matches(html))
         {
             var raw = UnescapeJsonSlashes(jsMatch.Groups["url"].Value);
@@ -415,6 +454,32 @@ public static partial class EmbeddedMediaStreamResolver
             else if (LooksLikeDirectVideoUrl(raw))
             {
                 AddCandidate(raw, "video", 75);
+            }
+            else if (LooksLikeDirectAudioUrl(raw))
+            {
+                AddCandidate(raw, "audio", 78);
+            }
+        }
+
+        // 2b. Scan Schema.org JSON-LD (VideoObject / AudioObject / MusicRecording / PodcastEpisode).
+        foreach (Match ldMatch in JsonLdMediaUrlRegex().Matches(html))
+        {
+            var raw = UnescapeJsonSlashes(ldMatch.Groups["url"].Value);
+            if (LooksLikePlaylistUrl(raw, ".m3u8"))
+            {
+                AddCandidate(raw, "hls", 98);
+            }
+            else if (LooksLikePlaylistUrl(raw, ".mpd"))
+            {
+                AddCandidate(raw, "dash", 94);
+            }
+            else if (LooksLikeDirectVideoUrl(raw))
+            {
+                AddCandidate(raw, "video", 82);
+            }
+            else if (LooksLikeDirectAudioUrl(raw))
+            {
+                AddCandidate(raw, "audio", 84);
             }
         }
 
@@ -482,8 +547,23 @@ public static partial class EmbeddedMediaStreamResolver
     private static bool LooksLikeDirectVideoUrl(string url)
     {
         var lower = url.ToLowerInvariant();
-        return lower.Contains(".mp4", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".mp4") ||
-               lower.Contains(".webm", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".webm");
+        return (lower.Contains(".mp4", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".mp4")) ||
+               (lower.Contains(".m4v", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".m4v")) ||
+               (lower.Contains(".webm", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".webm"));
+    }
+
+    private static bool LooksLikeDirectAudioUrl(string url)
+    {
+        var lower = url.ToLowerInvariant();
+        return (lower.Contains(".mp3", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".mp3")) ||
+               (lower.Contains(".m4a", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".m4a")) ||
+               (lower.Contains(".flac", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".flac")) ||
+               (lower.Contains(".ogg", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".ogg")) ||
+               (lower.Contains(".oga", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".oga")) ||
+               (lower.Contains(".opus", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".opus")) ||
+               (lower.Contains(".wav", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".wav")) ||
+               (lower.Contains(".aac", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".aac")) ||
+               (lower.Contains(".weba", StringComparison.Ordinal) && LooksLikePlaylistUrl(lower, ".weba"));
     }
 
     private static bool IsIgnoredPlaceholder(string url)

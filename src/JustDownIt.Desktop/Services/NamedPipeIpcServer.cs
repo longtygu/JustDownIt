@@ -835,12 +835,26 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
 
         var host = uri.Host.ToLowerInvariant();
         var full = uri.AbsoluteUri;
+        var pathLower = uri.AbsolutePath.ToLowerInvariant();
         var isDirectCdnVideo = full.Contains("/video/tos/", StringComparison.OrdinalIgnoreCase) ||
                                full.Contains("mime_type=video_mp4", StringComparison.OrdinalIgnoreCase) ||
                                host.EndsWith(".fbcdn.net", StringComparison.Ordinal) ||
                                host.EndsWith(".cdninstagram.com", StringComparison.Ordinal);
 
-        if (isDirectCdnVideo)
+        var isDirectAudioFile = pathLower.EndsWith(".mp3", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".m4a", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".flac", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".ogg", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".oga", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".opus", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".wav", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".aac", StringComparison.Ordinal) ||
+                                pathLower.EndsWith(".weba", StringComparison.Ordinal) ||
+                                (!string.IsNullOrWhiteSpace(mimeType) &&
+                                 mimeType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) &&
+                                 !mimeType.Contains("mpegurl", StringComparison.OrdinalIgnoreCase));
+
+        if (isDirectCdnVideo || isDirectAudioFile)
         {
             return false;
         }
@@ -868,6 +882,15 @@ public sealed class NamedPipeIpcServer : INamedPipeIpcServer
                host.Contains("xiaohongshu.com", StringComparison.Ordinal) ||
                host.Contains("dailymotion.com", StringComparison.Ordinal) ||
                host.Contains("soundcloud.com", StringComparison.Ordinal) ||
+               host.Contains("zingmp3.vn", StringComparison.Ordinal) ||
+               host.Contains("nhaccuatui.com", StringComparison.Ordinal) ||
+               host.Contains("bandcamp.com", StringComparison.Ordinal) ||
+               host.Contains("mixcloud.com", StringComparison.Ordinal) ||
+               host.Contains("audiomack.com", StringComparison.Ordinal) ||
+               host.Contains("chiasenhac.vn", StringComparison.Ordinal) ||
+               host == "music.163.com" ||
+               host == "y.qq.com" ||
+               host == "podcasts.apple.com" ||
                host.Contains("rumble.com", StringComparison.Ordinal) ||
                host.Contains("odysee.com", StringComparison.Ordinal) ||
                host.Contains("streamable.com", StringComparison.Ordinal) ||

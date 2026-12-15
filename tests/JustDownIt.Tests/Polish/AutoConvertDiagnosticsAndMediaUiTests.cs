@@ -886,6 +886,85 @@ public sealed class AutoConvertDiagnosticsAndMediaUiTests : IDisposable
         Assert.Equal(100.0, completedUpdate!.Percent, 1);
     }
 
+    [Fact]
+    public void YtDlpMediaEngine_HlsHttp400Protection_NormalizesReferer_PreservesSignedQuery_AndAddsHeaderlessFallback()
+    {
+        // 1. Signed CDN tokens must NOT be altered by CanonicalizeMediaUrl
+        const string signedM3u8 = "https://cdn.example.com/live/index.m3u8?token=abc%2Bdef%2F123%3D&exp=1799999999";
+        Assert.Equal(signedM3u8, YtDlpMediaEngine.CanonicalizeMediaUrl(signedM3u8));
+        Assert.True(YtDlpMediaEngine.IsDirectPlaylistUrl(signedM3u8));
+
+        // 2. Non-ASCII Vietnamese Referer must be percent-encoded to strict RFC 9110 ASCII
+        var asciiRef = YtDlpMediaEngine.NormalizeAsciiReferer("https://site.example.com/phim/trừ-ác-nhân-gian/tập-1");
+        Assert.NotNull(asciiRef);
+        Assert.True(asciiRef!.All(static c => c is >= (char)0x20 and < (char)0x7F));
+        Assert.Equal("https://site.example.com/", YtDlpMediaEngine.TryGetOriginReferer(asciiRef));
+
+        // 3. Direct .m3u8 probe profiles try clean origin-only (no cookies) first, then full, then headerless, then stream-origin
+        var profiles = YtDlpMediaEngine.BuildProbeAttemptProfiles(
+            signedM3u8,
+            cookies: "session=huge_cookie_value",
+            referer: "https://site.example.com/phim/trừ-ác-nhân-gian/tập-1",
+            userAgent: "Mozilla/5.0 Test");
+
+        Assert.True(profiles.Count >= 4);
+        Assert.False(profiles[0].UseCookies);
+        Assert.Equal("https://site.example.com/", profiles[0].Referer);
+        Assert.True(profiles[0].AcceptAnyMedia);
+        Assert.Contains(profiles, static p => !p.UseCookies && p.Referer is null && p.UserAgent is null);
+        Assert.Contains(profiles, static p => !p.UseCookies && p.Referer == "https://cdn.example.com/");
+    }
+
+    [Fact]
+    public void UniversalVideoAndAudioDiscovery_ExtractsAudioTagsJsonLdOgMedia_AndRoutesPlatformsVsDirectAudio()
+    {
+        const string podcastHtml = """
+            <!doctype html>
+            <html>
+            <head>
+              <meta property="og:title" content="Ambient Synth Session #42" />
+              <meta property="og:audio" content="https://cdn.music.example/tracks/session42.mp3" />
+              <script type="application/ld+json">
+                {
+                  "@type": "AudioObject",
+                  "contentUrl": "https:\/\/cdn.music.example\/tracks\/session42-lossless.flac"
+                }
+              </script>
+            </head>
+            <body>
+              <audio src="https://cdn.music.example/tracks/session42-preview.m4a"></audio>
+            </body>
+            </html>
+            """;
+
+        var resolved = EmbeddedMediaStreamResolver.ExtractFromHtml(
+            podcastHtml,
+            new Uri("https://music.example/episode/42"));
+
+        Assert.Equal("Ambient Synth Session #42", resolved.Title);
+        Assert.Contains(resolved.Candidates, c => c.StreamUrl.EndsWith("session42.mp3", StringComparison.OrdinalIgnoreCase) && c.StreamKind == "audio");
+        Assert.Contains(resolved.Candidates, c => c.StreamUrl.EndsWith("session42-lossless.flac", StringComparison.OrdinalIgnoreCase) && c.StreamKind == "audio");
+        Assert.Contains(resolved.Candidates, c => c.StreamUrl.EndsWith("session42-preview.m4a", StringComparison.OrdinalIgnoreCase) && c.StreamKind == "audio");
+
+        // Audio streaming platforms & HLS playlists route to Multimedia Extractor (yt-dlp)
+        Assert.True(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://soundcloud.com/artist/track-name"), null, null));
+        Assert.True(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://zingmp3.vn/bai-hat/Ten-Bai-Hat/ZW6789AB.html"), null, null));
+        Assert.True(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://www.nhaccuatui.com/bai-hat/ten-bai-hat.abc.html"), null, null));
+        Assert.True(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://artist.bandcamp.com/track/demo"), null, null));
+        Assert.True(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://cf-hls-media.sndcdn.com/playlist/abc/index.m3u8"), "hls", "application/vnd.apple.mpegurl"));
+
+        // Direct progressive audio files route to fast multi-segment HTTP download
+        Assert.False(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://mp3-s1-zmp3.zmdcdn.me/track128.mp3"), "audio", "audio/mpeg"));
+        Assert.False(NamedPipeIpcServer.IsMediaPlatformOrStreamUrl(new Uri("https://cdn.example.com/song.flac"), "audio", "audio/flac"));
+
+        // Audio platform categorization & default Referers
+        Assert.True(YtDlpMediaEngine.IsAudioPlatformOrFileUrl("https://soundcloud.com/artist/track-name"));
+        Assert.True(YtDlpMediaEngine.IsAudioPlatformOrFileUrl("https://zingmp3.vn/bai-hat/Ten-Bai-Hat/ZW6789AB.html"));
+        Assert.False(YtDlpMediaEngine.IsAudioPlatformOrFileUrl("https://zingmp3.vn/video-clip/Ten-MV/ZW6789AB.html"));
+        Assert.Equal("https://soundcloud.com/", YtDlpMediaEngine.ResolveDefaultReferer("https://soundcloud.com/artist/track-name"));
+        Assert.Equal("https://zingmp3.vn/", YtDlpMediaEngine.ResolveDefaultReferer("https://zingmp3.vn/bai-hat/Ten-Bai-Hat/ZW6789AB.html"));
+    }
+
     private sealed class DetachableTestMediaEngine(
         Func<MediaDownloadRequest, IProgress<MediaProgressUpdate>?, CancellationToken, Task<DownloadItem>> onDownload) : IMediaEngine
     {

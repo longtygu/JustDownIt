@@ -167,6 +167,130 @@ public sealed class YtDlpMediaEngine : IMediaEngine
     private const string DefaultBrowserUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+    internal static bool IsDirectPlaylistUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var path = uri.AbsolutePath;
+        return path.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) ||
+               path.EndsWith(".mpd", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains(".m3u8", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains(".mpd", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string? NormalizeAsciiReferer(string? rawReferer)
+    {
+        if (string.IsNullOrWhiteSpace(rawReferer) || ContainsHeaderControlChars(rawReferer))
+        {
+            return null;
+        }
+
+        var trimmed = rawReferer.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+            !(string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        // Uri.AbsoluteUri percent-encodes any non-ASCII Unicode path characters (Vietnamese/CJK/spaces)
+        // so strict Nginx/OpenResty/Cloudflare proxies never reject the Referer header with HTTP 400.
+        var encoded = uri.AbsoluteUri;
+        return encoded.Length <= 1024 ? encoded : uri.GetLeftPart(UriPartial.Authority) + "/";
+    }
+
+    internal static string? TryGetOriginReferer(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return uri.GetLeftPart(UriPartial.Authority) + "/";
+    }
+
+    internal static List<(bool UseCookies, string? Referer, string? UserAgent, string? ExtractorArgs, bool AcceptAnyMedia)> BuildProbeAttemptProfiles(
+        string validatedUrl,
+        string? cookies,
+        string? referer,
+        string? userAgent)
+    {
+        var list = new List<(bool UseCookies, string? Referer, string? UserAgent, string? ExtractorArgs, bool AcceptAnyMedia)>();
+        var isYouTube = IsYouTubeUrl(validatedUrl);
+        var isPlaylist = IsDirectPlaylistUrl(validatedUrl);
+        var normalizedReferer = NormalizeAsciiReferer(referer) ?? ResolveDefaultReferer(validatedUrl);
+        var originReferer = TryGetOriginReferer(normalizedReferer);
+        var streamOrigin = TryGetOriginReferer(validatedUrl);
+        var effectiveUa = !string.IsNullOrWhiteSpace(userAgent) && !ContainsHeaderControlChars(userAgent)
+            ? userAgent.Trim()
+            : DefaultBrowserUserAgent;
+        var hasCookies = !string.IsNullOrWhiteSpace(cookies);
+
+        void AddUnique(bool useCookies, string? refHeader, string? ua, string? extArgs, bool acceptAny)
+        {
+            var entry = (useCookies, refHeader, ua, extArgs, acceptAny);
+            if (!list.Contains(entry))
+            {
+                list.Add(entry);
+            }
+        }
+
+        if (isYouTube)
+        {
+            AddUnique(false, normalizedReferer, effectiveUa, null, false);
+            AddUnique(false, normalizedReferer, effectiveUa, "youtube:player_client=android_vr,tv_embedded,web", false);
+            if (hasCookies)
+            {
+                AddUnique(true, normalizedReferer, effectiveUa, null, false);
+            }
+
+            return list;
+        }
+
+        if (isPlaylist)
+        {
+            // Direct HLS/DASH CDNs frequently reject large third-party cookies or non-ASCII/long Referers with HTTP 400.
+            // Try clean origin Referer (no cookies) first, then full Referer (+ cookies), then minimal headerless, then stream-origin.
+            AddUnique(false, originReferer, effectiveUa, null, true);
+            if (!string.Equals(normalizedReferer, originReferer, StringComparison.OrdinalIgnoreCase) || hasCookies)
+            {
+                AddUnique(hasCookies, normalizedReferer, effectiveUa, null, true);
+            }
+
+            AddUnique(false, null, null, null, false);
+            if (!string.IsNullOrWhiteSpace(streamOrigin) &&
+                !string.Equals(streamOrigin, originReferer, StringComparison.OrdinalIgnoreCase))
+            {
+                AddUnique(false, streamOrigin, effectiveUa, null, true);
+            }
+
+            return list;
+        }
+
+        if (hasCookies)
+        {
+            AddUnique(true, normalizedReferer, effectiveUa, null, false);
+        }
+
+        AddUnique(false, normalizedReferer, effectiveUa, null, false);
+        if (!string.Equals(originReferer, normalizedReferer, StringComparison.OrdinalIgnoreCase))
+        {
+            AddUnique(false, originReferer, effectiveUa, null, false);
+        }
+
+        AddUnique(false, null, null, null, false);
+        return list;
+    }
+
     public Task<MediaInfo> ProbeFormatsAsync(string url, CancellationToken ct = default) =>
         ProbeFormatsAsync(url, cookies: null, referer: null, userAgent: null, ct);
 
@@ -178,8 +302,6 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         CancellationToken ct = default)
     {
         var validatedUrl = CanonicalizeMediaUrl(ValidateHttpUrl(url));
-        var effectiveReferer = !string.IsNullOrWhiteSpace(referer) ? referer : ResolveDefaultReferer(validatedUrl);
-        var effectiveUserAgent = !string.IsNullOrWhiteSpace(userAgent) ? userAgent : DefaultBrowserUserAgent;
         var ytDlpExe = ResolveYtDlpExecutable();
         if (string.IsNullOrWhiteSpace(ytDlpExe))
         {
@@ -187,48 +309,28 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             throw new FileNotFoundException($"yt-dlp.exe not found at '{expectedPath}'.", expectedPath);
         }
 
-        var isYouTube = IsYouTubeUrl(validatedUrl);
-        var attempts = new List<(bool UseCookies, string? YouTubeExtractorArgs)>();
-
-        if (isYouTube)
-        {
-            // YouTube public videos work most reliably without raw browser cookies (which trigger PO-token/JS challenge format blocks);
-            // fall back to alternate YouTube clients, then cookies if video is private/age-gated.
-            attempts.Add((false, null));
-            attempts.Add((false, "youtube:player_client=android_vr,tv_embedded,web"));
-            if (!string.IsNullOrWhiteSpace(cookies))
-            {
-                attempts.Add((true, null));
-            }
-        }
-        else
-        {
-            if (!string.IsNullOrWhiteSpace(cookies))
-            {
-                attempts.Add((true, null));
-            }
-
-            attempts.Add((false, null));
-        }
+        var attempts = BuildProbeAttemptProfiles(validatedUrl, cookies, referer, userAgent);
 
         Exception? lastFailure = null;
-        foreach (var (useCookies, ytArgs) in attempts)
+        for (var i = 0; i < attempts.Count; i++)
         {
+            var (useCookies, attemptReferer, attemptUa, ytArgs, acceptAny) = attempts[i];
             var (exitCode, stdout, stderr) = await RunYtDlpProbeOnceAsync(
                 ytDlpExe,
                 validatedUrl,
                 useCookies ? cookies : null,
-                effectiveReferer,
-                effectiveUserAgent,
+                attemptReferer,
+                attemptUa,
                 ytArgs,
+                acceptAny,
                 ct).ConfigureAwait(false);
 
             if (exitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
             {
                 var info = YtDlpParser.ParseInfoJson(stdout, validatedUrl);
-                if (info.Formats.Count > 0 || ReferenceEquals(ytArgs, attempts[^1].YouTubeExtractorArgs))
+                if (info.Formats.Count > 0 || i == attempts.Count - 1)
                 {
-                    return info;
+                    return info with { ResolvedReferer = attemptReferer };
                 }
 
                 // Got metadata with 0 formats -> try next strategy if available, keeping this as fallback.
@@ -251,37 +353,52 @@ public sealed class YtDlpMediaEngine : IMediaEngine
 
             if (resolved is not null && resolved.Candidates.Count > 0)
             {
+                var effectiveUa = !string.IsNullOrWhiteSpace(userAgent) && !ContainsHeaderControlChars(userAgent)
+                    ? userAgent.Trim()
+                    : DefaultBrowserUserAgent;
+
                 foreach (var candidate in resolved.Candidates.Take(3))
                 {
-                    var (exitCode, stdout, stderr) = await RunYtDlpProbeOnceAsync(
-                        ytDlpExe,
-                        candidate.StreamUrl,
-                        cookies: null,
-                        referer: candidate.Referer,
-                        userAgent: userAgent,
-                        extractorArgs: null,
-                        ct).ConfigureAwait(false);
-
-                    if (exitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
+                    var candidateReferers = new[]
                     {
-                        var info = YtDlpParser.ParseInfoJson(stdout, validatedUrl);
-                        var bestTitle = EmbeddedMediaStreamResolver.IsGenericStreamTitle(info.Title) && !string.IsNullOrWhiteSpace(resolved.Title)
-                            ? resolved.Title!
-                            : info.Title;
-                        var bestThumb = !string.IsNullOrWhiteSpace(info.ThumbnailUrl)
-                            ? info.ThumbnailUrl
-                            : resolved.ThumbnailUrl;
+                        NormalizeAsciiReferer(candidate.Referer),
+                        null,
+                        TryGetOriginReferer(candidate.StreamUrl)
+                    }.Distinct(StringComparer.OrdinalIgnoreCase);
 
-                        return info with
+                    foreach (var candRef in candidateReferers)
+                    {
+                        var (exitCode, stdout, stderr) = await RunYtDlpProbeOnceAsync(
+                            ytDlpExe,
+                            candidate.StreamUrl,
+                            cookies: null,
+                            referer: candRef,
+                            userAgent: candRef is null ? null : effectiveUa,
+                            extractorArgs: null,
+                            acceptAnyMedia: candRef is not null,
+                            ct).ConfigureAwait(false);
+
+                        if (exitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
                         {
-                            Title = bestTitle,
-                            ThumbnailUrl = bestThumb,
-                            ResolvedStreamUrl = candidate.StreamUrl,
-                            ResolvedReferer = candidate.Referer
-                        };
-                    }
+                            var info = YtDlpParser.ParseInfoJson(stdout, validatedUrl);
+                            var bestTitle = EmbeddedMediaStreamResolver.IsGenericStreamTitle(info.Title) && !string.IsNullOrWhiteSpace(resolved.Title)
+                                ? resolved.Title!
+                                : info.Title;
+                            var bestThumb = !string.IsNullOrWhiteSpace(info.ThumbnailUrl)
+                                ? info.ThumbnailUrl
+                                : resolved.ThumbnailUrl;
 
-                    lastFailure = new InvalidOperationException($"yt-dlp probe failed on embedded stream: {ExtractCleanErrorMessage(stderr, exitCode)}");
+                            return info with
+                            {
+                                Title = bestTitle,
+                                ThumbnailUrl = bestThumb,
+                                ResolvedStreamUrl = candidate.StreamUrl,
+                                ResolvedReferer = candRef
+                            };
+                        }
+
+                        lastFailure = new InvalidOperationException($"yt-dlp probe failed on embedded stream: {ExtractCleanErrorMessage(stderr, exitCode)}");
+                    }
                 }
             }
         }
@@ -296,6 +413,7 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         string? referer,
         string? userAgent,
         string? extractorArgs,
+        bool acceptAnyMedia,
         CancellationToken ct)
     {
         var startInfo = new ProcessStartInfo
@@ -317,6 +435,12 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         startInfo.ArgumentList.Add("--skip-download");
         startInfo.ArgumentList.Add("--ignore-no-formats-error");
         startInfo.ArgumentList.Add("--no-warnings");
+
+        if (acceptAnyMedia)
+        {
+            startInfo.ArgumentList.Add("--add-header");
+            startInfo.ArgumentList.Add("Accept:*/*");
+        }
 
         if (!string.IsNullOrWhiteSpace(extractorArgs))
         {
@@ -374,6 +498,42 @@ public sealed class YtDlpMediaEngine : IMediaEngine
         }
     }
 
+    internal static bool IsAudioPlatformOrFileUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var path = uri.AbsolutePath.ToLowerInvariant();
+        if (path.EndsWith(".mp3", StringComparison.Ordinal) ||
+            path.EndsWith(".m4a", StringComparison.Ordinal) ||
+            path.EndsWith(".flac", StringComparison.Ordinal) ||
+            path.EndsWith(".ogg", StringComparison.Ordinal) ||
+            path.EndsWith(".opus", StringComparison.Ordinal) ||
+            path.EndsWith(".wav", StringComparison.Ordinal) ||
+            path.EndsWith(".aac", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        if (path.Contains("/video-clip/", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return host == "soundcloud.com" || host.EndsWith(".soundcloud.com", StringComparison.Ordinal) ||
+               host == "zingmp3.vn" || host.EndsWith(".zingmp3.vn", StringComparison.Ordinal) ||
+               host == "nhaccuatui.com" || host.EndsWith(".nhaccuatui.com", StringComparison.Ordinal) ||
+               host == "bandcamp.com" || host.EndsWith(".bandcamp.com", StringComparison.Ordinal) ||
+               host == "mixcloud.com" || host.EndsWith(".mixcloud.com", StringComparison.Ordinal) ||
+               host == "audiomack.com" || host.EndsWith(".audiomack.com", StringComparison.Ordinal) ||
+               host == "chiasenhac.vn" || host.EndsWith(".chiasenhac.vn", StringComparison.Ordinal) ||
+               host == "music.163.com" ||
+               host == "podcasts.apple.com";
+    }
+
     internal static bool IsYouTubeUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
@@ -415,7 +575,8 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             }
         }
 
-        return uri.AbsoluteUri;
+        // Preserve exact signed query encoding for all other URLs (especially HLS/DASH CDN tokens).
+        return url;
     }
 
     internal static string? ResolveDefaultReferer(string url)
@@ -491,6 +652,46 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             return "https://www.xiaohongshu.com/";
         }
 
+        if (host == "soundcloud.com" || host.EndsWith(".soundcloud.com", StringComparison.Ordinal))
+        {
+            return "https://soundcloud.com/";
+        }
+
+        if (host == "zingmp3.vn" || host.EndsWith(".zingmp3.vn", StringComparison.Ordinal))
+        {
+            return "https://zingmp3.vn/";
+        }
+
+        if (host == "nhaccuatui.com" || host.EndsWith(".nhaccuatui.com", StringComparison.Ordinal))
+        {
+            return "https://www.nhaccuatui.com/";
+        }
+
+        if (host == "bandcamp.com" || host.EndsWith(".bandcamp.com", StringComparison.Ordinal))
+        {
+            return "https://bandcamp.com/";
+        }
+
+        if (host == "mixcloud.com" || host.EndsWith(".mixcloud.com", StringComparison.Ordinal))
+        {
+            return "https://www.mixcloud.com/";
+        }
+
+        if (host == "audiomack.com" || host.EndsWith(".audiomack.com", StringComparison.Ordinal))
+        {
+            return "https://audiomack.com/";
+        }
+
+        if (host == "music.163.com")
+        {
+            return "https://music.163.com/";
+        }
+
+        if (host == "y.qq.com")
+        {
+            return "https://y.qq.com/";
+        }
+
         return null;
     }
 
@@ -559,12 +760,14 @@ public sealed class YtDlpMediaEngine : IMediaEngine
     {
         ArgumentNullException.ThrowIfNull(request);
         var validatedUrl = CanonicalizeMediaUrl(ValidateHttpUrl(request.Url));
-        var effectiveReferer = !string.IsNullOrWhiteSpace(request.Referer) ? request.Referer : ResolveDefaultReferer(validatedUrl);
-        var effectiveUserAgent = !string.IsNullOrWhiteSpace(request.UserAgent) ? request.UserAgent : DefaultBrowserUserAgent;
+        var normalizedReferer = NormalizeAsciiReferer(request.Referer) ?? ResolveDefaultReferer(validatedUrl);
+        var effectiveUserAgent = !string.IsNullOrWhiteSpace(request.UserAgent) && !ContainsHeaderControlChars(request.UserAgent)
+            ? request.UserAgent.Trim()
+            : DefaultBrowserUserAgent;
         request = request with
         {
             Url = validatedUrl,
-            Referer = effectiveReferer,
+            Referer = normalizedReferer,
             UserAgent = effectiveUserAgent
         };
 
@@ -689,7 +892,9 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             throw new ArgumentException("Only absolute http/https media URLs are supported.", nameof(url));
         }
 
-        return uri.AbsoluteUri;
+        // Preserve signed query strings verbatim when ASCII-clean so pre-signed CDN tokens are never re-encoded into HTTP 400.
+        var isAsciiClean = trimmed.All(static c => c is > (char)0x20 and < (char)0x7F);
+        return isAsciiClean ? trimmed : uri.AbsoluteUri;
     }
 
     private static string SanitizeToken(string value)
@@ -736,12 +941,14 @@ public sealed class YtDlpMediaEngine : IMediaEngine
     {
         ArgumentNullException.ThrowIfNull(request);
         var validatedUrl = CanonicalizeMediaUrl(ValidateHttpUrl(request.Url));
-        var effectiveReferer = !string.IsNullOrWhiteSpace(request.Referer) ? request.Referer : ResolveDefaultReferer(validatedUrl);
-        var effectiveUserAgent = !string.IsNullOrWhiteSpace(request.UserAgent) ? request.UserAgent : DefaultBrowserUserAgent;
+        var normalizedReferer = NormalizeAsciiReferer(request.Referer) ?? ResolveDefaultReferer(validatedUrl);
+        var effectiveUserAgent = !string.IsNullOrWhiteSpace(request.UserAgent) && !ContainsHeaderControlChars(request.UserAgent)
+            ? request.UserAgent.Trim()
+            : DefaultBrowserUserAgent;
         request = request with
         {
             Url = validatedUrl,
-            Referer = effectiveReferer,
+            Referer = normalizedReferer,
             UserAgent = effectiveUserAgent
         };
         var ytDlpExe = ResolveYtDlpExecutable();
@@ -774,7 +981,9 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             TempPath = Path.GetFullPath(request.SaveDirectory),
             Protocol = DownloadProtocol.Media,
             Status = DownloadStatus.Downloading,
-            Category = string.IsNullOrWhiteSpace(request.AudioExtractFormat) ? "Video" : "Audio",
+            Category = !string.IsNullOrWhiteSpace(request.AudioExtractFormat) || IsAudioPlatformOrFileUrl(validatedUrl)
+                ? "Audio"
+                : "Video",
             QueueId = "main",
             MediaFormatId = request.FormatId ?? request.AudioExtractFormat,
             CreatedAt = now,
@@ -807,25 +1016,44 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             effectiveCt).ConfigureAwait(false);
 
         var isYouTube = IsYouTubeUrl(validatedUrl);
-        var downloadAttempts = new List<(bool UseCookies, string? ExtractorArgs, bool RelaxedFormat)>();
+        var isPlaylist = IsDirectPlaylistUrl(validatedUrl);
+        var originReferer = TryGetOriginReferer(request.Referer);
+        var streamOrigin = TryGetOriginReferer(validatedUrl);
+        var downloadAttempts = new List<(bool UseCookies, string? Referer, string? UserAgent, string? ExtractorArgs, bool RelaxedFormat, bool AcceptAnyMedia)>();
         if (isYouTube)
         {
-            downloadAttempts.Add((false, null, false));
-            downloadAttempts.Add((false, "youtube:player_client=android_vr,tv_embedded,web", true));
+            downloadAttempts.Add((false, request.Referer, request.UserAgent, null, false, false));
+            downloadAttempts.Add((false, request.Referer, request.UserAgent, "youtube:player_client=android_vr,tv_embedded,web", true, false));
             if (!string.IsNullOrWhiteSpace(request.Cookies))
             {
-                downloadAttempts.Add((true, null, true));
+                downloadAttempts.Add((true, request.Referer, request.UserAgent, null, true, false));
+            }
+        }
+        else if (isPlaylist)
+        {
+            downloadAttempts.Add((false, originReferer, request.UserAgent, null, false, true));
+            if (!string.Equals(request.Referer, originReferer, StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(request.Cookies))
+            {
+                downloadAttempts.Add((!string.IsNullOrWhiteSpace(request.Cookies), request.Referer, request.UserAgent, null, false, true));
+            }
+
+            downloadAttempts.Add((false, null, null, null, true, false));
+            if (!string.IsNullOrWhiteSpace(streamOrigin) &&
+                !string.Equals(streamOrigin, originReferer, StringComparison.OrdinalIgnoreCase))
+            {
+                downloadAttempts.Add((false, streamOrigin, request.UserAgent, null, true, true));
             }
         }
         else
         {
             if (!string.IsNullOrWhiteSpace(request.Cookies))
             {
-                downloadAttempts.Add((true, null, false));
+                downloadAttempts.Add((true, request.Referer, request.UserAgent, null, false, false));
             }
 
-            downloadAttempts.Add((false, null, false));
-            downloadAttempts.Add((false, null, true));
+            downloadAttempts.Add((false, request.Referer, request.UserAgent, null, false, false));
+            downloadAttempts.Add((false, originReferer, request.UserAgent, null, true, false));
+            downloadAttempts.Add((false, null, null, null, true, false));
         }
 
         try
@@ -833,7 +1061,7 @@ public sealed class YtDlpMediaEngine : IMediaEngine
             var lastExitCode = -1;
             var lastErr = string.Empty;
 
-            foreach (var (useCookies, extractorArgs, relaxedFormat) in downloadAttempts)
+            foreach (var (useCookies, attemptReferer, attemptUa, extractorArgs, relaxedFormat, acceptAnyMedia) in downloadAttempts)
             {
                 var attemptReq = relaxedFormat && string.IsNullOrWhiteSpace(request.AudioExtractFormat)
                     ? request with { FormatId = null }
@@ -851,22 +1079,28 @@ public sealed class YtDlpMediaEngine : IMediaEngine
 
                 string? tempCookieFile = null;
                 var insertAt = Math.Max(0, argList.Count - 2); // Insert before "--" and URL
+                if (acceptAnyMedia)
+                {
+                    argList.Insert(insertAt++, "--add-header");
+                    argList.Insert(insertAt++, "Accept:*/*");
+                }
+
                 if (!string.IsNullOrWhiteSpace(extractorArgs))
                 {
                     argList.Insert(insertAt++, "--extractor-args");
                     argList.Insert(insertAt++, extractorArgs);
                 }
 
-                if (!string.IsNullOrWhiteSpace(request.Referer) && !ContainsHeaderControlChars(request.Referer))
+                if (!string.IsNullOrWhiteSpace(attemptReferer) && !ContainsHeaderControlChars(attemptReferer))
                 {
                     argList.Insert(insertAt++, "--referer");
-                    argList.Insert(insertAt++, request.Referer.Trim());
+                    argList.Insert(insertAt++, attemptReferer.Trim());
                 }
 
-                if (!string.IsNullOrWhiteSpace(request.UserAgent) && !ContainsHeaderControlChars(request.UserAgent))
+                if (!string.IsNullOrWhiteSpace(attemptUa) && !ContainsHeaderControlChars(attemptUa))
                 {
                     argList.Insert(insertAt++, "--user-agent");
-                    argList.Insert(insertAt++, request.UserAgent.Trim());
+                    argList.Insert(insertAt++, attemptUa.Trim());
                 }
 
                 if (useCookies && !string.IsNullOrWhiteSpace(request.Cookies))

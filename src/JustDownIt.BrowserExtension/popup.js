@@ -27,10 +27,23 @@ document.addEventListener("DOMContentLoaded", () => {
   const list = document.getElementById("streams-list");
   const empty = document.getElementById("empty-streams");
   const streamsCount = document.getElementById("streams-count");
+  const filterTabBtns = Array.from(document.querySelectorAll(".filter-tab"));
 
   let activeHost = "";
   let userOpenedDiagnostics = false;
   let uiMutationEpoch = 0;
+  let activeMediaFilter = "all";
+  let lastRenderState = { streams: [], isScanDisabled: false, isMasterEnabled: true };
+
+  for (const tabBtn of filterTabBtns) {
+    tabBtn.addEventListener("click", () => {
+      activeMediaFilter = tabBtn.dataset.filter || "all";
+      for (const b of filterTabBtns) {
+        b.classList.toggle("active", b === tabBtn);
+      }
+      renderStreams(lastRenderState.streams, lastRenderState.isScanDisabled, lastRenderState.isMasterEnabled);
+    });
+  }
 
   const LOCAL_BRIDGE_URL = "http://127.0.0.1:17891/ipc";
 
@@ -201,7 +214,14 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderStreams(streams, isScanDisabled, isMasterEnabled) {
-    const items = Array.isArray(streams) ? streams : [];
+    lastRenderState = { streams, isScanDisabled, isMasterEnabled };
+    const allItems = Array.isArray(streams) ? streams : [];
+    const items = activeMediaFilter === "all"
+      ? allItems
+      : allItems.filter((s) => {
+          const isAudio = s.mediaKind === "audio" || s.type === "audio" || (s.mime || "").toLowerCase().startsWith("audio/");
+          return activeMediaFilter === "audio" ? isAudio : !isAudio;
+        });
     streamsCount.textContent = String(items.length);
     list.innerHTML = "";
 
@@ -218,13 +238,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (items.length === 0) {
-      empty.textContent = "Chưa phát hiện video hoặc luồng media (HLS/DASH/MP4) trên tab này.";
+      empty.textContent =
+        activeMediaFilter === "audio"
+          ? "Chưa phát hiện tệp âm thanh (MP3/M4A/FLAC/OGG/HLS Audio) trên tab này. Hãy bấm phát nhạc để bắt luồng."
+          : activeMediaFilter === "video"
+            ? "Chưa phát hiện video hoặc luồng HLS/DASH/MP4 trên tab này."
+            : "Chưa phát hiện video hoặc âm thanh (HLS/DASH/MP4/MP3/FLAC) trên tab này.";
       empty.style.display = "block";
       return;
     }
 
     empty.style.display = "none";
     for (const s of items) {
+      const isAudio = s.mediaKind === "audio" || s.type === "audio" || (s.mime || "").toLowerCase().startsWith("audio/");
       const li = document.createElement("li");
       li.className = "video-card";
 
@@ -235,25 +261,26 @@ document.addEventListener("DOMContentLoaded", () => {
         const img = document.createElement("img");
         img.className = "thumb-img";
         img.src = s.thumbnail;
-        img.alt = s.title || "Video";
+        img.alt = s.title || (isAudio ? "Audio" : "Video");
         img.addEventListener("error", () => {
           img.remove();
           const fb = document.createElement("span");
           fb.className = "thumb-fallback";
-          fb.textContent = "🎬";
+          fb.textContent = isAudio ? "🎵" : "🎬";
           thumbWrap.appendChild(fb);
         });
         thumbWrap.appendChild(img);
       } else {
         const fb = document.createElement("span");
         fb.className = "thumb-fallback";
-        fb.textContent = "🎬";
+        fb.textContent = isAudio ? "🎵" : "🎬";
         thumbWrap.appendChild(fb);
       }
 
       const typeBadge = document.createElement("span");
-      typeBadge.className = "thumb-type";
-      typeBadge.textContent = (s.type || "video").toUpperCase();
+      typeBadge.className = isAudio ? "thumb-type audio" : "thumb-type";
+      const extFromUrl = (s.url || "").match(/\.(mp3|m4a|flac|ogg|opus|wav|aac|mp4|webm|mkv)(\?|$)/i)?.[1];
+      typeBadge.textContent = (extFromUrl || s.type || (isAudio ? "audio" : "video")).toUpperCase();
       thumbWrap.appendChild(typeBadge);
 
       if (s.duration) {
@@ -295,14 +322,15 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.addEventListener("click", () => {
         btn.disabled = true;
         btn.textContent = "Đang gửi...";
+        const defaultExt = extFromUrl ? `.${extFromUrl.toLowerCase()}` : (isAudio ? ".mp3" : ".mp4");
         chrome.runtime.sendMessage(
           {
             action: "DOWNLOAD_STREAM",
             url: s.url,
             title: s.title || "",
-            streamType: s.type || "",
-            filename: s.filename || (s.title ? `${s.title}.mp4` : ""),
-            referer: s.pageUrl || "",
+            streamType: s.type || (isAudio ? "audio" : "video"),
+            filename: s.filename || (s.title ? `${s.title}${defaultExt}` : ""),
+            referer: s.referer || s.pageUrl || "",
             mimeType: s.mime || "",
             fileSize: s.fileSize || -1
           },

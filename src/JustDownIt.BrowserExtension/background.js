@@ -616,11 +616,44 @@ function normalizeDirectStreamUrl(url) {
   return url;
 }
 
-function detectStreamType(url, contentType) {
+function inferMediaExtension(url, contentType, streamType) {
   const lowerUrl = (url || "").toLowerCase();
   const lowerMime = (contentType || "").toLowerCase();
 
-  if (/\.(jpg|jpeg|png|webp|gif|svg|ico|css|js|woff2?)(\?|$)/i.test(lowerUrl)) {
+  const extMatch = lowerUrl.match(/\.(mp4|m4v|mkv|webm|mov|flv|mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i);
+  if (extMatch && extMatch[1]) {
+    return `.${extMatch[1].toLowerCase()}`;
+  }
+  if (lowerMime.includes("audio/mpeg") || lowerMime.includes("audio/mp3")) return ".mp3";
+  if (lowerMime.includes("audio/flac") || lowerMime.includes("audio/x-flac")) return ".flac";
+  if (lowerMime.includes("audio/mp4") || lowerMime.includes("audio/x-m4a")) return ".m4a";
+  if (lowerMime.includes("audio/aac")) return ".aac";
+  if (lowerMime.includes("audio/ogg")) return ".ogg";
+  if (lowerMime.includes("audio/opus")) return ".opus";
+  if (lowerMime.includes("audio/wav") || lowerMime.includes("audio/x-wav") || lowerMime.includes("audio/vnd.wave")) return ".wav";
+  if (lowerMime.includes("audio/webm")) return ".weba";
+  if (lowerMime.includes("video/webm")) return ".webm";
+  if (lowerMime.includes("video/x-matroska")) return ".mkv";
+  return streamType === "audio" ? ".mp3" : ".mp4";
+}
+
+function isAudioOrientedUrlOrHost(url, mime, streamType) {
+  if (streamType === "audio") return true;
+  const lowerUrl = (url || "").toLowerCase();
+  const lowerMime = (mime || "").toLowerCase();
+  if (lowerMime.startsWith("audio/") && !lowerMime.includes("mpegurl")) return true;
+  if (/\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(lowerUrl)) return true;
+  if (/(sndcdn\.com|soundcloud\.com|zingmp3\.vn|zmdcdn\.me|nhaccuatui\.com|nixcdn\.com|bandcamp\.com|bcbits\.com|mixcloud\.com|audiomack\.com|music\.163\.com|chiasenhac\.vn)/i.test(lowerUrl)) {
+    return !/\/video-clip\//i.test(lowerUrl);
+  }
+  return false;
+}
+
+function detectStreamType(url, contentType, contentLength = -1) {
+  const lowerUrl = (url || "").toLowerCase();
+  const lowerMime = (contentType || "").toLowerCase();
+
+  if (/\.(jpg|jpeg|png|webp|gif|svg|ico|css|js|mjs|woff2?|ttf|otf|map|vtt|srt|json|xml)(\?|$)/i.test(lowerUrl)) {
     return null;
   }
 
@@ -636,6 +669,26 @@ function detectStreamType(url, contentType) {
     return "dash";
   }
 
+  // Skip tiny UI click/notification sounds or tiny init/probe chunks when Content-Length is known
+  const isTinyAudioEffect = typeof contentLength === "number" && contentLength > 0 && contentLength < 35_000;
+  const isTinyVideoChunk = typeof contentLength === "number" && contentLength > 0 && contentLength < 120_000;
+
+  const isAudioExt = /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(lowerUrl);
+  const isAudioMime = lowerMime.startsWith("audio/");
+  const isKnownAudioCdn =
+    /(?:mp3-s\d+-zmp3\.zmdcdn\.me|stream\.nixcdn\.com|cf-media\.sndcdn\.com|audio\.sndcdn\.com|t4\.bcbits\.com\/stream\/)/i.test(lowerUrl);
+
+  if (isAudioMime || isAudioExt || isKnownAudioCdn) {
+    // Ignore HLS/DASH tiny .aac/.m4s audio segment chunks or tiny notification pings
+    if (isTinyAudioEffect && !isKnownAudioCdn) {
+      return null;
+    }
+    if (/(?:seg[-_]?\d+|chunk[-_]?\d+|frag[-_]?\d+)\.(?:aac|m4s)(\?|$)/i.test(lowerUrl)) {
+      return null;
+    }
+    return "audio";
+  }
+
   const isFbCdnVideo =
     (lowerUrl.includes(".fbcdn.net/") || lowerUrl.includes(".cdninstagram.com/")) &&
     (lowerUrl.includes(".mp4") || lowerMime.startsWith("video/")) &&
@@ -644,10 +697,13 @@ function detectStreamType(url, contentType) {
   if (
     lowerMime.startsWith("video/") ||
     isFbCdnVideo ||
-    /\.(mp4|mkv|webm|ts)(\?|$)/i.test(lowerUrl) ||
+    /\.(mp4|m4v|mkv|webm|mov|flv|ogv|ts)(\?|$)/i.test(lowerUrl) ||
     lowerUrl.includes("mime_type=video_mp4") ||
     lowerUrl.includes("/video/tos/")
   ) {
+    if (isTinyVideoChunk && !/\.(ts)(\?|$)/i.test(lowerUrl) && !isFbCdnVideo) {
+      return null;
+    }
     return "video";
   }
 
@@ -681,29 +737,45 @@ function getCombinedMediaForTab(tabId, tabUrlFallback = "") {
         continue;
       }
       seenUrls.add(s.url);
+      const isAudio = isAudioOrientedUrlOrHost(s.url, s.mime, s.type);
+      const ext = inferMediaExtension(s.url, s.mime, isAudio ? "audio" : s.type);
+      const baseTitle = s.title || meta?.title || s.filename || "";
       results.push({
         ...s,
-        title: s.title || meta?.title || s.filename || "",
+        mediaKind: isAudio ? "audio" : "video",
+        filename: s.filename || (baseTitle ? `${baseTitle}${ext}` : ""),
+        title: baseTitle,
         thumbnail: s.thumbnail || meta?.thumbnail || "",
         duration: s.duration || meta?.duration || "",
-        pageUrl: s.pageUrl || meta?.pageUrl || tabUrlFallback || ""
+        pageUrl: s.referer || s.pageUrl || meta?.pageUrl || tabUrlFallback || ""
       });
     }
   }
 
-  // 2. Direct HTML5 <video> or DOM-embedded HLS/DASH sources found by content.js
+  // 2. Direct HTML5 <video>/<audio> or DOM-embedded HLS/DASH/Audio sources found by content.js
   if (meta && Array.isArray(meta.directSources)) {
     for (const src of meta.directSources) {
       if (!src.url || seenUrls.has(src.url)) {
         continue;
       }
       seenUrls.add(src.url);
-      const srcType = src.type || (/\.m3u8(\?|$)/i.test(src.url) ? "hls" : (/\.mpd(\?|$)/i.test(src.url) ? "dash" : "video"));
+      const srcType =
+        src.type ||
+        (/\.m3u8(\?|$)/i.test(src.url)
+          ? "hls"
+          : /\.mpd(\?|$)/i.test(src.url)
+            ? "dash"
+            : /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(src.url)
+              ? "audio"
+              : "video");
+      const isAudio = isAudioOrientedUrlOrHost(src.url, src.mime, srcType);
+      const ext = inferMediaExtension(src.url, src.mime, isAudio ? "audio" : srcType);
       results.push({
         url: src.url,
         type: srcType,
-        mime: src.mime || (srcType === "hls" ? "application/vnd.apple.mpegurl" : "video/mp4"),
-        filename: meta.title ? `${meta.title}.mp4` : "",
+        mediaKind: isAudio ? "audio" : "video",
+        mime: src.mime || (srcType === "hls" ? "application/vnd.apple.mpegurl" : (isAudio ? "audio/mpeg" : "video/mp4")),
+        filename: meta.title ? `${meta.title}${ext}` : "",
         title: meta.title || "",
         thumbnail: meta.thumbnail || "",
         duration: meta.duration || "",
@@ -714,9 +786,9 @@ function getCombinedMediaForTab(tabId, tabUrlFallback = "") {
     }
   }
 
-  // 3. Known video platforms (YouTube, Vimeo, TikTok, Facebook, Bilibili...) -> show video card with thumbnail & title.
-  // Skip prepending raw webpage URL when we already detected real HLS/DASH/MP4 streams on a generic streaming site
-  // (e.g. Motchill / OphimCMS) or on Facebook Stories (which redirect yt-dlp to login.php).
+  // 3. Known video/audio platforms (YouTube, Vimeo, TikTok, Facebook, Bilibili, SoundCloud, ZingMP3, Bandcamp...)
+  // Skip prepending raw webpage URL when we already detected real HLS/DASH/MP4/MP3 streams on a generic site
+  // or on Facebook Stories (which redirect yt-dlp to login.php).
   const isFbStoryPage = Boolean(meta?.pageUrl && /facebook\.com\/stories\//i.test(meta.pageUrl));
   const shouldPrependPageCard =
     meta &&
@@ -727,11 +799,13 @@ function getCombinedMediaForTab(tabId, tabUrlFallback = "") {
     (Boolean(meta.isDedicatedPlatformPage) || results.length === 0);
 
   if (shouldPrependPageCard) {
+    const isAudioPage = Boolean(meta.isAudioPlatform) || isAudioOrientedUrlOrHost(meta.pageUrl, "", "");
     results.unshift({
       url: meta.pageUrl,
-      type: meta.isYouTube ? "youtube" : "video",
-      mime: "video/mp4",
-      filename: meta.title ? `${meta.title}.mp4` : "",
+      type: meta.isYouTube ? "youtube" : (isAudioPage ? "audio" : "video"),
+      mediaKind: isAudioPage ? "audio" : "video",
+      mime: isAudioPage ? "audio/mpeg" : "video/mp4",
+      filename: meta.title ? `${meta.title}${isAudioPage ? ".mp3" : ".mp4"}` : "",
       title: meta.title || meta.pageUrl,
       thumbnail: meta.thumbnail || "",
       duration: meta.duration || "",
@@ -768,7 +842,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     }
 
     const normalizedUrl = normalizeDirectStreamUrl(details.url);
-    const streamType = detectStreamType(normalizedUrl, ctHeader?.value);
+    const streamType = detectStreamType(normalizedUrl, ctHeader?.value, contentLength);
     if (!streamType) {
       return;
     }
@@ -777,17 +851,25 @@ chrome.webRequest.onHeadersReceived.addListener(
       tabStreams.set(details.tabId, new Map());
     }
 
+    const frameReferer =
+      (details.documentUrl && /^https?:\/\//i.test(details.documentUrl) ? details.documentUrl : "") ||
+      (details.initiator && /^https?:\/\//i.test(details.initiator) ? details.initiator : "") ||
+      pageMeta?.pageUrl ||
+      "";
+
     const map = tabStreams.get(details.tabId);
     if (!map.has(normalizedUrl)) {
       map.set(normalizedUrl, {
         url: normalizedUrl,
         type: streamType,
+        mediaKind: isAudioOrientedUrlOrHost(normalizedUrl, ctHeader?.value || "", streamType) ? "audio" : "video",
         mime: ctHeader?.value || "",
         filename: cdFilename || "",
         title: pageMeta?.title || cdFilename || "",
         thumbnail: pageMeta?.thumbnail || "",
         duration: pageMeta?.duration || "",
         pageUrl: pageMeta?.pageUrl || "",
+        referer: frameReferer,
         fileSize: normalizedUrl === details.url && contentLength > 0 ? contentLength : -1,
         detectedAt: Date.now()
       });
@@ -1058,6 +1140,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!refererUrl || refererUrl === primaryUrl) {
       return c1;
     }
+    // Only merge referer cookies when both URLs share the same root domain.
+    // Sending huge main-website cookies (e.g. session/analytics) to third-party HLS/CDN hosts
+    // causes strict edge servers (OpenResty/Nginx/Cloudflare) to reject with HTTP 400 Bad Request.
+    try {
+      const root1 = getRootDomain(new URL(primaryUrl).hostname);
+      const root2 = getRootDomain(new URL(refererUrl).hostname);
+      if (!root1 || !root2 || root1 !== root2) {
+        return c1;
+      }
+    } catch {
+      return c1;
+    }
     const c2 = await getCookieHeaderForUrl(refererUrl);
     if (!c2) return c1;
     if (!c1) return c2;
@@ -1078,6 +1172,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const cached = getCachedHeaderMetadata(msg.url);
         const cookies = await getMergedCookies(msg.url, msg.referer);
         const isDirect = msg.formatPreset === "direct";
+        const ext = inferMediaExtension(msg.url, cached?.mime || "", msg.streamType || "");
         const ack = await sendToDesktop({
           type: isDirect ? "add_download" : "download_media",
           requestId: crypto.randomUUID(),
@@ -1085,7 +1180,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           pageTitle: msg.title || "",
           streamType: msg.streamType || (isDirect ? "video" : "media"),
           formatPreset: msg.formatPreset || "picker",
-          filename: msg.title ? `${msg.title}.mp4` : ((cached && cached.filename) || ""),
+          filename: msg.title ? `${msg.title}${ext}` : ((cached && cached.filename) || ""),
           cookies,
           userAgent: navigator.userAgent,
           referer: msg.referer || "",
