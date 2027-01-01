@@ -250,9 +250,102 @@
                 </Border>
             </Grid>
 
-            <!-- RIGHT COLUMN: Format, Presets, Video Quality & Audio Quality -->
+            <!-- RIGHT COLUMN: Mode Switcher (Convert | Shrink-to-Size) + Format/Quality or 2-Pass Shrink -->
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <!-- Workspace Mode Toggle Bar -->
+                    <Border Style="{StaticResource AppCardStyle}" Margin="0,0,0,10" Padding="8">
+                        <UniformGrid Columns="2">
+                            <RadioButton GroupName="ConvWorkspaceMode"
+                                         Content="{loc:Loc Shrink_ModeConvert}"
+                                         IsChecked="{Binding IsConvertMode, Mode=OneWay}"
+                                         Command="{Binding SetWorkspaceModeCommand}"
+                                         CommandParameter="convert"
+                                         FontWeight="SemiBold"
+                                         Margin="4,2" />
+                            <RadioButton GroupName="ConvWorkspaceMode"
+                                         Content="{loc:Loc Shrink_ModeShrink}"
+                                         IsChecked="{Binding IsShrinkMode, Mode=OneWay}"
+                                         Command="{Binding SetWorkspaceModeCommand}"
+                                         CommandParameter="shrink"
+                                         FontWeight="SemiBold"
+                                         Margin="4,2" />
+                        </UniformGrid>
+                    </Border>
+
+                    <!-- 2-Pass Shrink-to-Size Panel -->
+                    <Border Style="{StaticResource AppCardStyle}"
+                            Margin="0,0,0,10"
+                            Visibility="{Binding IsShrinkMode, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <ui:SymbolIcon Symbol="ArrowMinimize24" FontSize="17" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,7,0" />
+                                <TextBlock Text="{loc:Loc Shrink_Header}"
+                                           FontSize="{DynamicResource App.FontSize.Subtitle}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource App.TextPrimary}" />
+                            </StackPanel>
+
+                            <TextBlock Text="{loc:Loc Shrink_Hint}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource App.TextSecondary}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,10" />
+
+                            <WrapPanel Margin="0,0,0,10">
+                                <ui:Button Content="Discord (10 MB)" Command="{Binding SelectShrinkPresetCommand}" CommandParameter="10" Padding="10,5" FontSize="11.5" Margin="0,0,6,6" />
+                                <ui:Button Content="WhatsApp (16 MB)" Command="{Binding SelectShrinkPresetCommand}" CommandParameter="16" Padding="10,5" FontSize="11.5" Margin="0,0,6,6" />
+                                <ui:Button Content="Email (25 MB)" Command="{Binding SelectShrinkPresetCommand}" CommandParameter="25" Padding="10,5" FontSize="11.5" Margin="0,0,6,6" />
+                                <ui:Button Content="Telegram (50 MB)" Command="{Binding SelectShrinkPresetCommand}" CommandParameter="50" Padding="10,5" FontSize="11.5" Margin="0,0,0,6" />
+                            </WrapPanel>
+
+                            <TextBlock Text="{loc:Loc Shrink_CustomTargetLabel}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource App.TextPrimary}"
+                                       Margin="0,0,0,6" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="82" />
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Slider Grid.Column="0"
+                                        Minimum="1"
+                                        Maximum="200"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center"
+                                        Value="{Binding ShrinkTargetMb}" />
+                                <ui:TextBox Grid.Column="2" Text="{Binding ShrinkTargetMbInput, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Grid.Column="4" Text="MB" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource App.TextPrimary}" />
+                            </Grid>
+
+                            <!-- Live Pre-Flight Quality Verdict Banner -->
+                            <Border Background="{DynamicResource App.CardInnerBg}"
+                                    BorderBrush="{Binding ShrinkPlanColorHex, Converter={StaticResource HexToBrushConverter}}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="8"
+                                    Padding="11,9">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ShrinkPlanHeadline}"
+                                               FontWeight="Bold"
+                                               FontSize="12.5"
+                                               Foreground="{Binding ShrinkPlanColorHex, Converter={StaticResource HexToBrushConverter}}"
+                                               Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding ShrinkPlanDetail}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource App.TextSecondary}"
+                                               TextWrapping="Wrap"
+                                               Visibility="{Binding ShrinkPlanDetail, Converter={StaticResource NullToVisibilityConverter}}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Convert Mode Panels -->
+                    <StackPanel Visibility="{Binding IsConvertMode, Converter={StaticResource BoolToVisibilityConverter}}">
                     <!-- Quick Presets & Target Format -->
                     <Border Style="{StaticResource AppCardStyle}" Margin="0,0,0,10">
                         <StackPanel>
@@ -393,6 +486,7 @@
                             </Grid>
                         </StackPanel>
                     </Border>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

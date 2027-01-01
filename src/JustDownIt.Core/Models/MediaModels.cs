@@ -54,7 +54,54 @@ public sealed record MediaProbeSummary(
     int? AudioBitrateKbps,
     int? AudioSampleRateHz,
     bool HasVideo,
-    bool HasAudio);
+    bool HasAudio,
+    int? Width = null,
+    int? Height = null);
+
+public enum ShrinkPreset
+{
+    Discord10Mb,
+    WhatsApp16Mb,
+    Email25Mb,
+    Custom
+}
+
+public enum ShrinkVerdict
+{
+    Ready,
+    AlreadySmall,
+    TooLong,
+    InvalidInput
+}
+
+public enum ShrinkGrade
+{
+    None,
+    Good,
+    Ok,
+    Low
+}
+
+public sealed record ShrinkPlan(
+    ShrinkVerdict Verdict,
+    ShrinkGrade Grade,
+    bool IsAudioOnly,
+    double TargetMegabytes,
+    long TargetBytes,
+    long EstimatedOutputBytes,
+    int VideoBitrateKbps,
+    int AudioBitrateKbps,
+    int? TargetHeight,
+    int? TargetFps,
+    string OutputExtension,
+    string Summary,
+    string? Warning = null);
+
+public sealed record MediaShrinkRequest(
+    string InputPath,
+    string OutputDirectory,
+    double TargetMegabytes,
+    bool OverwriteOriginal = false);
 
 public sealed record MediaConvertRequest(
     string InputPath,

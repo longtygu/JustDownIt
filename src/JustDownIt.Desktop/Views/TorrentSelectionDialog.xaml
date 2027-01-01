@@ -135,7 +135,8 @@
                     <DataGridTemplateColumn.Header><TextBlock Text="{loc:Loc Torrent_ColGet}" /></DataGridTemplateColumn.Header>
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            <CheckBox Style="{StaticResource ThemedCheckBoxStyle}"
+                                      IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center" />
                         </DataTemplate>
@@ -168,19 +169,26 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <DockPanel Grid.Row="4">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <ui:Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="{loc:Loc Torrent_Start}"
-                           Appearance="Primary"
-                           Command="{Binding StartCommand}"
-                           Visibility="{Binding IsNewTorrentMode, Converter={StaticResource BoolToVisibilityConverter}}" />
-                <ui:Button Content="{loc:Loc Torrent_ApplySelection}"
-                           Appearance="Primary"
-                           Command="{Binding StartCommand}"
-                           Visibility="{Binding IsEditingExistingTorrent, Converter={StaticResource BoolToVisibilityConverter}}" />
-            </StackPanel>
-            <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" Foreground="{DynamicResource App.TextSecondary}" TextTrimming="CharacterEllipsis" />
-        </DockPanel>
+        <StackPanel Grid.Row="4">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <ui:Button Content="{loc:Loc Common_Cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="{loc:Loc Torrent_Start}"
+                               Appearance="Primary"
+                               Command="{Binding StartCommand}"
+                               Visibility="{Binding IsNewTorrentMode, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ui:Button Content="{loc:Loc Torrent_ApplySelection}"
+                               Appearance="Primary"
+                               Command="{Binding StartCommand}"
+                               Visibility="{Binding IsEditingExistingTorrent, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
+                <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" Foreground="{DynamicResource App.TextSecondary}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock Text="{loc:Loc Torrent_LegalNotice}"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource App.TextMuted}"
+                       TextWrapping="Wrap"
+                       Margin="0,6,0,0" />
+        </StackPanel>
     </Grid>
 </controls:AppFluentWindow>

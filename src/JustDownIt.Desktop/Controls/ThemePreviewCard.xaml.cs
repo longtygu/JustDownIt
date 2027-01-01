@@ -102,6 +102,7 @@ public partial class ThemePreviewCard : UserControl
             case OsChromeStyle.MacOsAqua:
             case OsChromeStyle.MacOsGraphite:
             case OsChromeStyle.AppleLiquidGlass:
+            case OsChromeStyle.PlumSunset:
                 MiniMacDots.Visibility = Visibility.Visible;
                 MiniTitleCluster.HorizontalAlignment = HorizontalAlignment.Center;
                 if (p.ChromeStyle == OsChromeStyle.MacOsGraphite)

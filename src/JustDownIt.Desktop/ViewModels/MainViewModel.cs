@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using JustDownIt.Core.Abstractions;
 using JustDownIt.Core.Engine;
 using JustDownIt.Core.Models;
+using JustDownIt.Desktop.Controls;
 using JustDownIt.Desktop.Localization;
 using JustDownIt.Desktop.Services;
 using Wpf.Ui.Controls;
@@ -344,6 +345,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private PointCollection _speedGraphAreaPoints = [];
 
+    [ObservableProperty]
+    private IReadOnlyList<double> _speedSamples = Array.Empty<double>();
+
+    [ObservableProperty]
+    private SpeedChartStyle _activeChartStyle = SpeedChartStyle.SmoothWave;
+
     public MainViewModel(
         IDownloadEngine engine,
         IDownloadRepository downloadRepository,
@@ -386,6 +393,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _isDropZoneVisible = _settings.EnableDropZone;
         _showSpeedGraph = _settings.ShowSpeedGraphInInspector;
         _isCompactSegmentView = _settings.CompactSegmentView;
+        _activeChartStyle = SpeedChartStyleExtensions.Parse(_settings.ChartStyle);
 
         StatusFilterOptions =
         [
@@ -428,6 +436,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ecoPowerService.PolicyChanged += OnEcoPolicyChanged;
         _clipboardMonitor.UrlsDetected += OnClipboardUrlsDetected;
         _localization.LanguageChanged += OnLanguageChanged;
+        ThemeManagerService.GlobalAppearanceChanged += OnGlobalAppearanceChanged;
         if (_torrentEngine is not null)
         {
             _torrentEngine.TorrentProgressUpdated += OnTorrentProgressUpdated;
@@ -772,6 +781,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _rawSpeedSamples.Clear();
         SpeedGraphPoints = [];
         SpeedGraphAreaPoints = [];
+        SpeedSamples = Array.Empty<double>();
         SelectedItemLogs.Clear();
     }
 
@@ -1012,6 +1022,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         areaPoints.Freeze();
         SpeedGraphPoints = points;
         SpeedGraphAreaPoints = areaPoints;
+        SpeedSamples = _rawSpeedSamples.ToArray();
     }
 
     private void UpdateFilterCounts()
@@ -1577,6 +1588,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _navigator.ShowSettingsWindow(initialTabIndex: 5);
     }
 
+    private void OnGlobalAppearanceChanged(object? sender, EventArgs e)
+    {
+        var style = SpeedChartStyleExtensions.Parse(_settings.ChartStyle);
+        _uiDispatcher(() => ActiveChartStyle = style);
+    }
+
     [RelayCommand]
     private void OpenSettings()
     {
@@ -1585,6 +1602,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsMiniWidgetVisible = _settings.EnableMiniWidget;
         IsDropZoneVisible = _settings.EnableDropZone;
         SelectedPerformanceMode = _settings.PerformanceMode;
+        ActiveChartStyle = SpeedChartStyleExtensions.Parse(_settings.ChartStyle);
     }
 
     [RelayCommand]
@@ -1770,6 +1788,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ecoPowerService.PolicyChanged -= OnEcoPolicyChanged;
         _clipboardMonitor.UrlsDetected -= OnClipboardUrlsDetected;
         _localization.LanguageChanged -= OnLanguageChanged;
+        ThemeManagerService.GlobalAppearanceChanged -= OnGlobalAppearanceChanged;
         if (_torrentEngine is not null)
         {
             _torrentEngine.TorrentProgressUpdated -= OnTorrentProgressUpdated;

@@ -225,6 +225,8 @@ public sealed class PortableSettings
     public double CardTintStrength { get; set; } = 0.08;
     public bool EnableAnimations { get; set; } = true;
     public bool ShowSpeedGraphInInspector { get; set; } = true;
+    public string ChartStyle { get; set; } = "SmoothWave";
+    public bool LegalNoticeAccepted { get; set; }
     public bool EnableMiniWidget { get; set; } = true;
     public bool EnableDropZone { get; set; }
     public bool EnableClipboardMonitor { get; set; } = true;

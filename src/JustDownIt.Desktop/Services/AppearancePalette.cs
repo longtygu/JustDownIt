@@ -19,7 +19,13 @@ public enum OsChromeStyle
     GnomeAdwaita,
     KdeBreeze,
     UbuntuYaru,
-    KaliXfce
+    KaliXfce,
+    BraunTactile,
+    IndigoBento,
+    CyanOutline,
+    PlumSunset,
+    ObsidianCobalt,
+    OrchidSlate
 }
 
 public sealed record ThemePresetDefinition(
@@ -70,6 +76,12 @@ public sealed record ThemePresetDefinition(
         OsChromeStyle.KdeBreeze => "KDE Plasma Breeze Header",
         OsChromeStyle.UbuntuYaru => "Ubuntu Yaru HeaderBar",
         OsChromeStyle.KaliXfce => "Kali Linux XFCE Tactical Header",
+        OsChromeStyle.BraunTactile => "Braun / TE Tactile Studio",
+        OsChromeStyle.IndigoBento => "Indigo Bento Smarthome",
+        OsChromeStyle.CyanOutline => "Cyan Outline Clean IoT",
+        OsChromeStyle.PlumSunset => "Plum Sunset ASO Glass",
+        OsChromeStyle.ObsidianCobalt => "Obsidian Cobalt Carbon",
+        OsChromeStyle.OrchidSlate => "Orchid Slate Midnight Glow",
         _ => "Windows 11 Fluent Chrome"
     };
 }
@@ -530,7 +542,175 @@ public static class AppearancePaletteBuilder
             TitleBarTextDarkHex: "#E6F0FF",
             TitleBarTextLightHex: "#0F172A"),
 
-        // ==================== 10 CURATED MODERN & DEVELOPER STYLES ====================
+        // ==================== 16 CURATED MODERN, BENTO & DEVELOPER STYLES ====================
+        new(
+            Id: "BraunTactile",
+            DisplayName: "Braun / TE — Tactile Studio",
+            Description: "Thiết kế phần cứng công nghiệp Dieter Rams / Teenage Engineering: nhôm anodized, bề mặt mịn & cam Safety Orange #F05819",
+            RecommendedMode: "Light",
+            DarkSurfaceHex: "#1A1B1E",
+            DarkPanelHex: "#141518",
+            DarkCardHex: "#23252A",
+            DarkCardInnerHex: "#2B2E35",
+            LightSurfaceHex: "#DCDDE0",
+            LightPanelHex: "#D2D4D8",
+            LightCardHex: "#F1F2F4",
+            LightCardInnerHex: "#C7C9CE",
+            AccentHex: "#F05819",
+            ProgressHex: "#EA580C",
+            CardCornerRadius: 6,
+            ButtonCornerRadius: 4,
+            RecommendedBackdrop: "None",
+            Category: "Style",
+            ChromeStyle: OsChromeStyle.BraunTactile,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#17181B",
+            DarkTitleBarEndHex: "#141518",
+            LightTitleBarStartHex: "#D5D7DB",
+            LightTitleBarEndHex: "#CECFD4",
+            TitleBarTextDarkHex: "#F1F2F4",
+            TitleBarTextLightHex: "#1C1E22"),
+
+        new(
+            Id: "IndigoBento",
+            DisplayName: "Indigo Bento — Smarthome",
+            Description: "Thẻ Bento bo tròn mềm mại, nền trắng oải hương / xanh chàm sâu & thanh tiêu đề gradient Indigo-Royal nổi bật",
+            RecommendedMode: "Light",
+            DarkSurfaceHex: "#121426",
+            DarkPanelHex: "#181B32",
+            DarkCardHex: "#202442",
+            DarkCardInnerHex: "#292E54",
+            LightSurfaceHex: "#F5F6FC",
+            LightPanelHex: "#ECEEF9",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#EDEFF8",
+            AccentHex: "#6356E5",
+            ProgressHex: "#4C6EF5",
+            CardCornerRadius: 14,
+            ButtonCornerRadius: 10,
+            RecommendedBackdrop: "None",
+            Category: "Style",
+            ChromeStyle: OsChromeStyle.IndigoBento,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#4338CA",
+            DarkTitleBarEndHex: "#2563EB",
+            LightTitleBarStartHex: "#6D5CE7",
+            LightTitleBarEndHex: "#4C6EF5",
+            TitleBarTextDarkHex: "#FFFFFF",
+            TitleBarTextLightHex: "#FFFFFF"),
+
+        new(
+            Id: "CyanOutline",
+            DisplayName: "Cyan Outline — Clean IoT",
+            Description: "Thẻ viền sắc nét theo phong cách Clean IoT, thanh tiêu đề gradient Cyan → Violet & cặp màu nhấn Cyan/Tím",
+            RecommendedMode: "Light",
+            DarkSurfaceHex: "#0E1621",
+            DarkPanelHex: "#131F2E",
+            DarkCardHex: "#182638",
+            DarkCardInnerHex: "#203249",
+            LightSurfaceHex: "#F8FAFD",
+            LightPanelHex: "#EAF4FB",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#F1F4FA",
+            AccentHex: "#097AB0",
+            ProgressHex: "#8B5CF6",
+            CardCornerRadius: 12,
+            ButtonCornerRadius: 10,
+            RecommendedBackdrop: "None",
+            Category: "Style",
+            ChromeStyle: OsChromeStyle.CyanOutline,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#0A6D9E",
+            DarkTitleBarEndHex: "#6D46D6",
+            LightTitleBarStartHex: "#0978AC",
+            LightTitleBarEndHex: "#6D45D9",
+            TitleBarTextDarkHex: "#FFFFFF",
+            TitleBarTextLightHex: "#FFFFFF"),
+
+        new(
+            Id: "PlumSunset",
+            DisplayName: "Plum Sunset — ASO Glass",
+            Description: "Nền tím mận sâu cùng cụm đèn giao thông bên trái, điểm nhấn hồng Rose #D82D6C & cam hoàng hôn #FF9F68",
+            RecommendedMode: "Dark",
+            DarkSurfaceHex: "#160B26",
+            DarkPanelHex: "#1E0F33",
+            DarkCardHex: "#271540",
+            DarkCardInnerHex: "#331D52",
+            LightSurfaceHex: "#FBF7FC",
+            LightPanelHex: "#F4EAF7",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#F1E4F6",
+            AccentHex: "#D82D6C",
+            ProgressHex: "#FF9F68",
+            CardCornerRadius: 12,
+            ButtonCornerRadius: 8,
+            RecommendedBackdrop: "None",
+            Category: "Style",
+            ChromeStyle: OsChromeStyle.PlumSunset,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#221138",
+            DarkTitleBarEndHex: "#31184E",
+            LightTitleBarStartHex: "#F4E9F8",
+            LightTitleBarEndHex: "#FCE8F2",
+            TitleBarTextDarkHex: "#F8F2FC",
+            TitleBarTextLightHex: "#261138"),
+
+        new(
+            Id: "ObsidianCobalt",
+            DisplayName: "Obsidian Cobalt — Carbon Bento",
+            Description: "Nền đen obsidian / trắng studio siêu gọn, đường viền mảnh chuẩn Carbon & xanh Cobalt điện #3B66FF",
+            RecommendedMode: "Dark",
+            DarkSurfaceHex: "#0E1014",
+            DarkPanelHex: "#12141A",
+            DarkCardHex: "#171920",
+            DarkCardInnerHex: "#20232C",
+            LightSurfaceHex: "#F6F7FA",
+            LightPanelHex: "#EEF0F5",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#E8EBF2",
+            AccentHex: "#3B66FF",
+            ProgressHex: "#4A74FF",
+            CardCornerRadius: 12,
+            ButtonCornerRadius: 8,
+            RecommendedBackdrop: "None",
+            Category: "Style",
+            ChromeStyle: OsChromeStyle.ObsidianCobalt,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#0E1014",
+            DarkTitleBarEndHex: "#0E1014",
+            LightTitleBarStartHex: "#FFFFFF",
+            LightTitleBarEndHex: "#F6F7FA",
+            TitleBarTextDarkHex: "#F4F6FA",
+            TitleBarTextLightHex: "#0F1117"),
+
+        new(
+            Id: "OrchidSlate",
+            DisplayName: "Orchid Slate — Midnight Glow",
+            Description: "Nền xanh phiến đêm sâu kết hợp tiêu đề gradient Tím → Hồng rực rỡ cùng điểm nhấn Orchid & Cyan",
+            RecommendedMode: "Dark",
+            DarkSurfaceHex: "#202537",
+            DarkPanelHex: "#262C42",
+            DarkCardHex: "#2E354F",
+            DarkCardInnerHex: "#38415F",
+            LightSurfaceHex: "#F2F4FA",
+            LightPanelHex: "#E7ECF7",
+            LightCardHex: "#FFFFFF",
+            LightCardInnerHex: "#ECEFF8",
+            AccentHex: "#C42E91",
+            ProgressHex: "#38BDF8",
+            CardCornerRadius: 12,
+            ButtonCornerRadius: 9,
+            RecommendedBackdrop: "None",
+            Category: "Style",
+            ChromeStyle: OsChromeStyle.OrchidSlate,
+            RecommendedFont: "Segoe UI Variable",
+            DarkTitleBarStartHex: "#6E4ED6",
+            DarkTitleBarEndHex: "#C2277B",
+            LightTitleBarStartHex: "#6848CC",
+            LightTitleBarEndHex: "#BA2273",
+            TitleBarTextDarkHex: "#FFFFFF",
+            TitleBarTextLightHex: "#FFFFFF"),
+
         new(
             Id: "Emerald",
             DisplayName: "Emerald",
@@ -882,9 +1062,15 @@ public static class AppearancePaletteBuilder
                 ? (isDark ? Color.FromRgb(0x52, 0x58, 0x62) : Color.FromRgb(0x80, 0x80, 0x80))
                 : isLiquidGlass
                     ? WithAlpha(Colors.White, isDark ? 0.22 : 0.72)
-                    : WithAlpha(
-                        Mix(isDark ? Colors.White : Colors.Black, accent, Math.Min(1.0, tint * 4.0)),
-                        (isDark ? 0.16 : 0.12) + tint);
+                    : preset.ChromeStyle == OsChromeStyle.CyanOutline
+                        ? WithAlpha(accent, isDark ? 0.42 : 0.32)
+                        : preset.ChromeStyle == OsChromeStyle.BraunTactile
+                            ? (isDark ? Color.FromRgb(0x36, 0x3A, 0x42) : Color.FromRgb(0xB4, 0xB7, 0xBE))
+                            : preset.ChromeStyle == OsChromeStyle.ObsidianCobalt
+                                ? WithAlpha(isDark ? Colors.White : Colors.Black, isDark ? 0.14 : 0.10)
+                                : WithAlpha(
+                                    Mix(isDark ? Colors.White : Colors.Black, accent, Math.Min(1.0, tint * 4.0)),
+                                    (isDark ? 0.16 : 0.12) + tint);
 
         var titleStart = ParseColor(isDark ? preset.DarkTitleBarStartHex : preset.LightTitleBarStartHex);
         var titleEnd = ParseColor(isDark ? preset.DarkTitleBarEndHex : preset.LightTitleBarEndHex);

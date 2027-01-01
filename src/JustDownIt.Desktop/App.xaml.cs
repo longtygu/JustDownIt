@@ -174,6 +174,27 @@ public partial class App : Application, IDisposable
         var themeManager = _serviceProvider.GetRequiredService<ThemeManagerService>();
         themeManager.ApplyAppearance(settings);
 
+        if (!settings.LegalNoticeAccepted)
+        {
+            var legalDialog = new LegalNoticeWindow(themeManager);
+            var accepted = legalDialog.ShowDialog() == true;
+            if (!accepted)
+            {
+                ShutdownApplication();
+                return;
+            }
+
+            settings.LegalNoticeAccepted = true;
+            try
+            {
+                await settingsStore.SaveAsync(settings);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not persist LegalNoticeAccepted flag.");
+            }
+        }
+
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 

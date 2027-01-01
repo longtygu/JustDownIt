@@ -50,7 +50,114 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
     private readonly IMediaToolUpdater? _mediaToolUpdater;
     private readonly PortableSettings _settings;
     private CancellationTokenSource? _cts;
+    private MediaProbeSummary? _selectedProbeSummary;
     private bool _disposed;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConvertMode))]
+    [NotifyPropertyChangedFor(nameof(ConvertButtonLabel))]
+    private bool _isShrinkMode;
+
+    [ObservableProperty]
+    private double _shrinkTargetMb = 10.0;
+
+    [ObservableProperty]
+    private string _shrinkTargetMbInput = "10";
+
+    [ObservableProperty]
+    private ShrinkPlan? _currentShrinkPlan;
+
+    [ObservableProperty]
+    private string _shrinkPlanHeadline = "Chọn tệp video/âm thanh để xem ước lượng chất lượng nén 2-Pass.";
+
+    [ObservableProperty]
+    private string _shrinkPlanDetail = string.Empty;
+
+    [ObservableProperty]
+    private string _shrinkPlanColorHex = "#38BDF8";
+
+    public bool IsConvertMode => !IsShrinkMode;
+
+    partial void OnShrinkTargetMbChanged(double value)
+    {
+        var clamped = Math.Clamp(value, 0.5, 4096.0);
+        if (Math.Abs(clamped - value) > 0.001)
+        {
+            ShrinkTargetMb = clamped;
+            return;
+        }
+
+        ShrinkTargetMbInput = clamped.ToString("0.##", CultureInfo.InvariantCulture);
+        RecomputeShrinkPlan();
+    }
+
+    partial void OnShrinkTargetMbInputChanged(string value)
+    {
+        if (double.TryParse(value?.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var mb) &&
+            mb is >= 0.5 and <= 4096.0 &&
+            Math.Abs(mb - ShrinkTargetMb) > 0.01)
+        {
+            ShrinkTargetMb = mb;
+        }
+    }
+
+    [RelayCommand]
+    private void SetWorkspaceMode(string? mode)
+    {
+        IsShrinkMode = string.Equals(mode, "shrink", StringComparison.OrdinalIgnoreCase);
+        RecomputeShrinkPlan();
+    }
+
+    [RelayCommand]
+    private void SelectShrinkPreset(string? mbText)
+    {
+        if (double.TryParse(mbText, NumberStyles.Float, CultureInfo.InvariantCulture, out var mb))
+        {
+            ShrinkTargetMb = Math.Clamp(mb, 0.5, 4096.0);
+            StatusMessage = $"Đã chọn mục tiêu nén: {ShrinkTargetMb:0.##} MB (FFmpeg 2-Pass).";
+        }
+    }
+
+    private void RecomputeShrinkPlan()
+    {
+        if (_selectedProbeSummary is null)
+        {
+            CurrentShrinkPlan = null;
+            ShrinkPlanHeadline = "Chọn tệp video/âm thanh để xem dự đoán chất lượng nén 2-Pass.";
+            ShrinkPlanDetail = string.Empty;
+            ShrinkPlanColorHex = "#38BDF8";
+            return;
+        }
+
+        var plan = _converter.PlanShrink(_selectedProbeSummary, ShrinkTargetMb);
+        CurrentShrinkPlan = plan;
+        ShrinkPlanHeadline = plan.Verdict switch
+        {
+            ShrinkVerdict.AlreadySmall => "✓ Tệp đã đạt dung lượng mục tiêu",
+            ShrinkVerdict.TooLong => "⚠ Tệp quá dài cho dung lượng mục tiêu",
+            ShrinkVerdict.InvalidInput => "✕ Không thể phân tích thời lượng tệp",
+            _ => plan.Grade switch
+            {
+                ShrinkGrade.Good => "★ Chất lượng TỐT (Khuyên dùng)",
+                ShrinkGrade.Ok => "● Chất lượng KHÁ (Cân bằng)",
+                _ => "▲ Chất lượng THẤP (Nén mạnh)"
+            }
+        };
+        ShrinkPlanDetail = string.IsNullOrWhiteSpace(plan.Warning)
+            ? plan.Summary
+            : $"{plan.Summary} — {plan.Warning}";
+        ShrinkPlanColorHex = plan.Verdict switch
+        {
+            ShrinkVerdict.AlreadySmall => "#22C55E",
+            ShrinkVerdict.TooLong or ShrinkVerdict.InvalidInput => "#EF4444",
+            _ => plan.Grade switch
+            {
+                ShrinkGrade.Good => "#22C55E",
+                ShrinkGrade.Ok => "#F59E0B",
+                _ => "#FB7185"
+            }
+        };
+    }
 
     [ObservableProperty]
     private ConvertQueueFileItem? _selectedFile;
@@ -276,7 +383,9 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
     public bool CanStartConvert => !IsConverting && !IsInstallingFfmpeg && InputFiles.Count > 0;
     public bool HasCompletedOutput => !string.IsNullOrWhiteSpace(LastOutputPath) && File.Exists(LastOutputPath);
     public string ProgressPercentText => $"{ProgressPercent:0.0}%";
-    public string ConvertButtonLabel => IsConverting ? "Đang chuyển đổi..." : "Bắt đầu chuyển đổi";
+    public string ConvertButtonLabel => IsConverting
+        ? (IsShrinkMode ? "Đang nén 2-Pass..." : "Đang chuyển đổi...")
+        : (IsShrinkMode ? $"Nén xuống {ShrinkTargetMb:0.##} MB" : "Bắt đầu chuyển đổi");
 
     public void RefreshFfmpegAvailability()
     {
@@ -340,6 +449,8 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
     {
         if (value is null)
         {
+            _selectedProbeSummary = null;
+            RecomputeShrinkPlan();
             ProbeSummaryText = "Chọn hoặc kéo thả tệp video / âm thanh để xem thông tin chi tiết.";
             return;
         }
@@ -389,6 +500,8 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
             }
 
             ProbeSummaryText = string.Join("  ·  ", parts);
+            _selectedProbeSummary = summary;
+            RecomputeShrinkPlan();
         }
         catch (Exception ex)
         {
@@ -583,20 +696,6 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
                     ? (Path.GetDirectoryName(item.FilePath) ?? _settings.DefaultDownloadDirectory)
                     : OutputDirectory.Trim();
 
-                var req = new MediaConvertRequest(
-                    InputPath: item.FilePath,
-                    OutputDirectory: destDir,
-                    TargetFormat: SelectedTargetFormat,
-                    OverwriteOriginal: OverwriteOriginal,
-                    VideoCodec: SelectedVideoCodec,
-                    VideoCrf: SelectedVideoCrf,
-                    EncodingPreset: SelectedEncodingPreset,
-                    VideoResolution: SelectedResolution,
-                    VideoFps: SelectedFps,
-                    AudioBitrate: SelectedAudioBitrate,
-                    AudioSampleRate: SelectedAudioSampleRate,
-                    AudioChannels: SelectedAudioChannels);
-
                 var progress = new Progress<MediaConvertProgress>(p =>
                 {
                     if (_disposed)
@@ -613,7 +712,33 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
                     StatusMessage = $"[{fileIndex + 1}/{total}] {item.FileName} — {p.StatusText}";
                 });
 
-                var result = await _converter.ConvertAsync(req, progress, ct);
+                MediaConvertResult result;
+                if (IsShrinkMode)
+                {
+                    var shrinkReq = new MediaShrinkRequest(
+                        InputPath: item.FilePath,
+                        OutputDirectory: destDir,
+                        TargetMegabytes: ShrinkTargetMb,
+                        OverwriteOriginal: OverwriteOriginal);
+                    result = await _converter.ShrinkAsync(shrinkReq, progress, ct);
+                }
+                else
+                {
+                    var req = new MediaConvertRequest(
+                        InputPath: item.FilePath,
+                        OutputDirectory: destDir,
+                        TargetFormat: SelectedTargetFormat,
+                        OverwriteOriginal: OverwriteOriginal,
+                        VideoCodec: SelectedVideoCodec,
+                        VideoCrf: SelectedVideoCrf,
+                        EncodingPreset: SelectedEncodingPreset,
+                        VideoResolution: SelectedResolution,
+                        VideoFps: SelectedFps,
+                        AudioBitrate: SelectedAudioBitrate,
+                        AudioSampleRate: SelectedAudioSampleRate,
+                        AudioChannels: SelectedAudioChannels);
+                    result = await _converter.ConvertAsync(req, progress, ct);
+                }
                 if (result.Success && !string.IsNullOrWhiteSpace(result.OutputPath))
                 {
                     succeeded++;
@@ -635,7 +760,9 @@ public sealed partial class MediaConverterViewModel : ObservableObject, IDisposa
             ProgressPercent = failed == 0 ? 100 : ProgressPercent;
             IsProgressIndeterminate = false;
             StatusMessage = failed == 0
-                ? $"Hoàn tất chuyển đổi {succeeded}/{total} tệp sang .{SelectedTargetFormat.ToUpperInvariant()}!"
+                ? (IsShrinkMode
+                    ? $"Hoàn tất nén 2-Pass {succeeded}/{total} tệp xuống ≤ {ShrinkTargetMb:0.##} MB!"
+                    : $"Hoàn tất chuyển đổi {succeeded}/{total} tệp sang .{SelectedTargetFormat.ToUpperInvariant()}!")
                 : $"Hoàn tất: {succeeded} thành công, {failed} thất bại.";
         }
         catch (OperationCanceledException)

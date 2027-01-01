@@ -34,4 +34,9 @@ public interface IMediaConverterService
         MediaConvertRequest request,
         IProgress<MediaConvertProgress>? progress = null,
         CancellationToken ct = default);
+    ShrinkPlan PlanShrink(MediaProbeSummary probe, double targetMegabytes);
+    Task<MediaConvertResult> ShrinkAsync(
+        MediaShrinkRequest request,
+        IProgress<MediaConvertProgress>? progress = null,
+        CancellationToken ct = default);
 }

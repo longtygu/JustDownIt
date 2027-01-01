@@ -6,8 +6,10 @@
                           xmlns:loc="clr-namespace:JustDownIt.Desktop.Localization"
                           Title="{loc:Loc Details_Title}"
                           Icon="pack://application:,,,/Resources/AppIcon.ico"
-                          Width="700"
-                          Height="540"
+                          Width="740"
+                          Height="600"
+                          MinWidth="640"
+                          MinHeight="500"
                           WindowStartupLocation="CenterOwner"
                           ExtendsContentIntoTitleBar="True"
                           Background="{DynamicResource App.WindowBg}">
@@ -23,8 +25,52 @@
         <Border Style="{StaticResource AppCardStyle}" Grid.Row="1" Margin="0,10,0,12">
             <StackPanel>
                 <TextBlock Text="{Binding SizeDisplay}" FontWeight="SemiBold" Foreground="{DynamicResource App.TextPrimary}" Margin="0,0,0,4" />
-                <TextBlock Text="{Binding FinalPath}" Foreground="{DynamicResource App.TextSecondary}" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding FinalPath}" Foreground="{DynamicResource App.TextSecondary}" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" ToolTip="{Binding FinalPath}" />
                 <TextBlock Text="{Binding HashDisplay}" Foreground="{DynamicResource App.TextSecondary}" Margin="0,0,0,10" />
+
+                <!-- Quick Actions: Open File, Open Folder, On-Demand Windows Defender Scan -->
+                <WrapPanel Margin="0,0,0,10">
+                    <ui:Button Command="{Binding OpenFileCommand}"
+                               IsEnabled="{Binding HasLocalFile}"
+                               Padding="10,5"
+                               Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Open24" FontSize="13.5" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Loc Ctx_OpenFile}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:Button Command="{Binding OpenFolderCommand}"
+                               Padding="10,5"
+                               Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="FolderOpen24" FontSize="13.5" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Loc Ctx_OpenFolder}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:Button Command="{Binding ScanWithDefenderCommand}"
+                               IsEnabled="{Binding CanScanDefender}"
+                               Padding="10,5"
+                               Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="13.5" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Loc Details_ScanDefenderBtn}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
+                </WrapPanel>
+
+                <Border Padding="9,6"
+                        Margin="0,0,0,10"
+                        CornerRadius="7"
+                        Background="{DynamicResource App.CardInnerBg}"
+                        BorderBrush="{Binding DefenderScanColorHex, Converter={StaticResource HexToBrushConverter}}"
+                        BorderThickness="1"
+                        Visibility="{Binding DefenderScanStatusText, Converter={StaticResource NullToVisibilityConverter}}">
+                    <TextBlock Text="{Binding DefenderScanStatusText}"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{Binding DefenderScanColorHex, Converter={StaticResource HexToBrushConverter}}"
+                               TextWrapping="Wrap" />
+                </Border>
 
                 <TextBlock Text="{loc:Loc Details_RefreshLabel}" FontWeight="SemiBold" Margin="0,0,0,4" />
                 <Grid>
@@ -61,6 +107,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </TabItem>
+
             <TabItem Header="{loc:Loc Details_TabLogs}">
                 <ListBox ItemsSource="{Binding Logs}" Margin="4">
                     <ListBox.ItemTemplate>
@@ -74,6 +121,97 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+            </TabItem>
+
+            <TabItem Header="{loc:Loc Details_TabPreview}">
+                <Grid Margin="8">
+                    <!-- Image Preview -->
+                    <DockPanel Visibility="{Binding IsImagePreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding PreviewHeadline}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource App.TextPrimary}"
+                                   Margin="0,0,0,6" />
+                        <Border Background="{DynamicResource App.GraphBg}"
+                                BorderBrush="{DynamicResource App.CardBorder}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="8">
+                            <Image Source="{Binding PreviewImage}"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+                    </DockPanel>
+
+                    <!-- UTF-8 Text Excerpt Preview (up to 32 KB) -->
+                    <DockPanel Visibility="{Binding IsTextPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding PreviewHeadline}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource App.TextPrimary}"
+                                   Margin="0,0,0,6" />
+                        <TextBox Text="{Binding PreviewText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 TextWrapping="NoWrap"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Background="{DynamicResource App.GraphBg}"
+                                 Foreground="{DynamicResource App.TextPrimary}"
+                                 BorderBrush="{DynamicResource App.CardBorder}"
+                                 BorderThickness="1"
+                                 Padding="8" />
+                    </DockPanel>
+
+                    <!-- Media Metadata Preview (FFmpeg) -->
+                    <Border Visibility="{Binding IsMediaPreview, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Background="{DynamicResource App.CardInnerBg}"
+                            BorderBrush="{DynamicResource App.CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14"
+                            VerticalAlignment="Top">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <ui:SymbolIcon Symbol="VideoClip24" FontSize="18" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding PreviewHeadline}"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource App.TextPrimary}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding PreviewMetaDetails}"
+                                       FontFamily="Consolas"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource App.TextSecondary}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Binary / Generic File Summary -->
+                    <Border Visibility="{Binding IsBinaryPreview, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Background="{DynamicResource App.CardInnerBg}"
+                            BorderBrush="{DynamicResource App.CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14"
+                            VerticalAlignment="Top">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <ui:SymbolIcon Symbol="Document24" FontSize="18" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding PreviewHeadline}"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource App.TextPrimary}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding PreviewMetaDetails}"
+                                       FontFamily="Consolas"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource App.TextSecondary}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </TabItem>
         </TabControl>
     </Grid>

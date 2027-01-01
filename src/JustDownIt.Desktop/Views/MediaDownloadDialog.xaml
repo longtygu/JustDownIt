@@ -238,16 +238,11 @@
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource App.TextSecondary}" />
                             </DockPanel>
-                            <Canvas Width="300" Height="56" ClipToBounds="True">
-                                <Line X1="0" Y1="14" X2="300" Y2="14" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
-                                <Line X1="0" Y1="28" X2="300" Y2="28" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
-                                <Line X1="0" Y1="42" X2="300" Y2="42" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
-                                <Polygon Points="{Binding SpeedGraphAreaPoints}" Fill="{DynamicResource App.GraphFill}" />
-                                <Polyline Points="{Binding SpeedGraphPoints}"
-                                          Stroke="{DynamicResource App.GraphStroke}"
-                                          StrokeThickness="2"
-                                          StrokeLineJoin="Round" />
-                            </Canvas>
+                            <controls:TelemetryChartControl Width="300"
+                                                            Height="56"
+                                                            Samples="{Binding SpeedSamplesSnapshot}"
+                                                            ChartStyle="{Binding ActiveChartStyle}"
+                                                            MinAutoMax="1024" />
                         </StackPanel>
                     </Border>
 
@@ -311,6 +306,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <CheckBox DockPanel.Dock="Right"
@@ -362,6 +358,12 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
+            <TextBlock Grid.Row="2"
+                       Text="{loc:Loc Media_LegalNotice}"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource App.TextMuted}"
+                       TextWrapping="Wrap"
+                       Margin="0,6,0,0" />
         </Grid>
     </Grid>
 </controls:AppFluentWindow>

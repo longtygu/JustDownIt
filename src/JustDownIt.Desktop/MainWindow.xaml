@@ -1101,17 +1101,11 @@
                                                        FontWeight="SemiBold"
                                                        Foreground="{DynamicResource App.TextPrimary}" />
                                         </DockPanel>
-                                        <Canvas Width="320" Height="84" ClipToBounds="True">
-                                            <Line X1="0" Y1="21" X2="320" Y2="21" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
-                                            <Line X1="0" Y1="42" X2="320" Y2="42" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
-                                            <Line X1="0" Y1="63" X2="320" Y2="63" Stroke="{DynamicResource App.GraphGridLine}" StrokeThickness="1" />
-                                            <Polygon Points="{Binding SpeedGraphAreaPoints}"
-                                                     Fill="{DynamicResource App.GraphFill}" />
-                                            <Polyline Points="{Binding SpeedGraphPoints}"
-                                                      Stroke="{DynamicResource App.GraphStroke}"
-                                                      StrokeThickness="2.2"
-                                                      StrokeLineJoin="Round" />
-                                        </Canvas>
+                                        <controls:TelemetryChartControl Width="320"
+                                                                        Height="84"
+                                                                        Samples="{Binding SpeedSamples}"
+                                                                        ChartStyle="{Binding ActiveChartStyle}"
+                                                                        MinAutoMax="1024" />
                                     </StackPanel>
                                 </Border>
 

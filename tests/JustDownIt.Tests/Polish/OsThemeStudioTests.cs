@@ -14,17 +14,27 @@ namespace JustDownIt.Tests.Polish;
 
 public sealed class OsThemeStudioTests
 {
+    private static readonly string[] NewV2ThemeIds =
+        ["BraunTactile", "IndigoBento", "CyanOutline", "PlumSunset", "ObsidianCobalt", "OrchidSlate"];
     [Fact]
-    public void BuiltInPresets_ContainsAll25OsAndStyleThemesWithDistinctChromes()
+    public void BuiltInPresets_ContainsAll31OsAndStyleThemesWithDistinctChromes()
     {
         var presets = AppearancePaletteBuilder.BuiltInPresets;
-        Assert.Equal(25, presets.Count);
-        Assert.Equal(25, presets.Select(static p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(31, presets.Count);
+        Assert.Equal(31, presets.Select(static p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
         var osSkins = presets.Where(static p => p.Category == "OS Skin").ToList();
         var styles = presets.Where(static p => p.Category == "Style").ToList();
         Assert.Equal(15, osSkins.Count);
-        Assert.Equal(10, styles.Count);
+        Assert.Equal(16, styles.Count);
+
+        // Verify 6 newly backported V2 tactile/bento/glass style themes
+        Assert.Equal(OsChromeStyle.BraunTactile, AppearancePaletteBuilder.ResolvePreset("BraunTactile").ChromeStyle);
+        Assert.Equal(OsChromeStyle.IndigoBento, AppearancePaletteBuilder.ResolvePreset("IndigoBento").ChromeStyle);
+        Assert.Equal(OsChromeStyle.CyanOutline, AppearancePaletteBuilder.ResolvePreset("CyanOutline").ChromeStyle);
+        Assert.Equal(OsChromeStyle.PlumSunset, AppearancePaletteBuilder.ResolvePreset("PlumSunset").ChromeStyle);
+        Assert.Equal(OsChromeStyle.ObsidianCobalt, AppearancePaletteBuilder.ResolvePreset("ObsidianCobalt").ChromeStyle);
+        Assert.Equal(OsChromeStyle.OrchidSlate, AppearancePaletteBuilder.ResolvePreset("OrchidSlate").ChromeStyle);
 
         // Verify authentic OS chrome assignments
         Assert.Equal(OsChromeStyle.Win10Fluent, AppearancePaletteBuilder.ResolvePreset("Win10").ChromeStyle);
@@ -124,12 +134,26 @@ public sealed class OsThemeStudioTests
                         new FakeStartupRegistry(),
                         new FakeClipboardMonitor());
 
-                    Assert.Equal(25, vm.FilteredThemePresets.Count);
+                    Assert.Equal(31, vm.FilteredThemePresets.Count);
                     Assert.NotNull(vm.LiveThemePreview);
 
                     // Filter to OS skins only (15)
                     vm.SetThemeCategoryFilterCommand.Execute("OS Skin");
                     Assert.Equal(15, vm.FilteredThemePresets.Count);
+
+                    // Filter to Styles (16 styles; currently-selected OS Skin stays pinned so ComboBox stays valid)
+                    vm.SetThemeCategoryFilterCommand.Execute("Style");
+                    Assert.Equal(16, vm.FilteredThemePresets.Count(static p => p.Category == "Style"));
+                    foreach (var newId in NewV2ThemeIds)
+                    {
+                        vm.SelectedThemePreset = newId;
+                        Assert.NotNull(vm.LiveThemePreview);
+                        var card = new ThemePreviewCard { PreviewData = vm.LiveThemePreview };
+                        Assert.NotNull(card.PreviewData);
+                    }
+
+                    vm.SetThemeCategoryFilterCommand.Execute("All");
+                    Assert.Equal(31, vm.FilteredThemePresets.Count);
 
                     // Selecting Apple Liquid Glass activates translucent Acrylic glass & updates LiveThemePreview cleanly
                     vm.SelectedThemePreset = "AppleLiquidGlass";

@@ -35,14 +35,41 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly ITlsImpersonationService? _tlsImpersonationService;
     private readonly DiskBackpressureController? _diskBackpressure;
     private readonly IDiagnosticsService? _diagnosticsService;
+    private readonly IDownloadEngine? _downloadEngine;
     private AppUpdateInfo? _pendingUpdateInfo;
     private CancellationTokenSource? _mediaToolCts;
+    private int _appUpdateRunningGate;
+    private readonly List<double> _appUpdateSpeedBuffer = [];
+    private readonly List<double> _mediaToolSpeedBuffer = [];
+    private long _lastAppUpdateBytes;
+    private long _lastAppUpdateTick;
+    private AppTelemetrySampler? _telemetrySampler;
+    private System.Windows.Threading.DispatcherTimer? _telemetryTimer;
+    private SystemHardwareInfo? _hardwareInfo;
+    private readonly List<double> _cpuAppBuffer = [];
+    private readonly List<double> _cpuSysBuffer = [];
+    private readonly List<double> _ramBuffer = [];
+    private readonly List<double> _diskReadBuffer = [];
+    private readonly List<double> _diskWriteBuffer = [];
+    private readonly List<double> _netBuffer = [];
     private bool _isLoading;
     private bool _syncingPercent;
     private int _disposed;
 
     [ObservableProperty]
     private int _selectedTabIndex = 1;
+
+    partial void OnSelectedTabIndexChanged(int value)
+    {
+        if (value == 6)
+        {
+            StartTelemetrySampling();
+        }
+        else
+        {
+            StopTelemetrySampling();
+        }
+    }
 
     [ObservableProperty]
     private string _defaultDownloadDirectory = string.Empty;
@@ -167,6 +194,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _selectedThemePreset = "Default";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActivePreviewChartStyle))]
+    private string _selectedChartStyle = "SmoothWave";
+
+    public SpeedChartStyle ActivePreviewChartStyle => SpeedChartStyleExtensions.Parse(SelectedChartStyle);
+
+    public IReadOnlyList<double> SampleChartValues { get; } =
+    [
+        1.2, 2.4, 3.8, 3.1, 5.4, 7.2, 6.8, 8.9, 10.4, 9.2, 11.5, 13.8, 12.6, 14.1,
+        13.2, 15.6, 16.2, 14.8, 12.9, 13.7, 15.1, 17.4, 16.9, 15.3, 14.0, 15.8, 16.5, 16.0
+    ];
+
+    partial void OnSelectedChartStyleChanged(string value) => PreviewAppearanceIfReady();
 
     [ObservableProperty]
     private string _selectedThemeCategoryFilter = "All";
@@ -445,6 +486,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isUpdatingMediaTools;
 
+    [ObservableProperty]
+    private IReadOnlyList<double> _mediaToolSpeedSamples = Array.Empty<double>();
+
     public string YtDlpButtonLabel => IsYtDlpInstalled
         ? _localization.Get("Settings_MediaToolsUpdateYtDlp")
         : _localization.Get("Settings_MediaToolsDownloadYtDlp");
@@ -543,13 +587,79 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private string _updateReleaseNotes = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInstallAppUpdate))]
     private bool _isUpdateAvailable;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInstallAppUpdate))]
     private bool _isCheckingOrUpdatingApp;
 
     [ObservableProperty]
     private double _updateDownloadProgressPercent;
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _appUpdateSpeedSamples = Array.Empty<double>();
+
+    [ObservableProperty]
+    private string _appUpdateSpeedDisplay = string.Empty;
+
+    public bool CanInstallAppUpdate => IsUpdateAvailable && !IsCheckingOrUpdatingApp;
+
+    // 2x2 Task Manager Live Resource Telemetry (Diagnostics Tab 6 — zero overhead when inactive)
+    [ObservableProperty]
+    private string _hardwareSpecsSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _telemetryProcessMeta = string.Empty;
+
+    [ObservableProperty]
+    private string _cpuAppText = "0.0%";
+
+    [ObservableProperty]
+    private string _cpuSystemText = "0.0%";
+
+    [ObservableProperty]
+    private string _ramAppText = "0 MB";
+
+    [ObservableProperty]
+    private string _ramSystemText = "0%";
+
+    [ObservableProperty]
+    private string _diskReadText = "0 B/s";
+
+    [ObservableProperty]
+    private string _diskWriteText = "0 B/s";
+
+    [ObservableProperty]
+    private string _networkSpeedText = "0 B/s";
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _cpuAppHistory = Array.Empty<double>();
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _cpuSystemHistory = Array.Empty<double>();
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _ramHistory = Array.Empty<double>();
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _diskReadHistory = Array.Empty<double>();
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _diskWriteHistory = Array.Empty<double>();
+
+    [ObservableProperty]
+    private IReadOnlyList<double> _networkHistory = Array.Empty<double>();
+
+    // Legal Documents Viewer (About Tab 7)
+    [ObservableProperty]
+    private string _selectedLegalDocumentKey = LegalDocumentsProvider.DisclaimerKey;
+
+    [ObservableProperty]
+    private string _selectedLegalDocumentTitle = "Disclaimer";
+
+    [ObservableProperty]
+    private string _selectedLegalDocumentContent = string.Empty;
 
     public SettingsViewModel(
         PortableSettings settings,
@@ -568,7 +678,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         IDebridService? debridService = null,
         ITlsImpersonationService? tlsImpersonationService = null,
         DiskBackpressureController? diskBackpressure = null,
-        IDiagnosticsService? diagnosticsService = null)
+        IDiagnosticsService? diagnosticsService = null,
+        IDownloadEngine? downloadEngine = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
@@ -587,6 +698,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _tlsImpersonationService = tlsImpersonationService;
         _diskBackpressure = diskBackpressure;
         _diagnosticsService = diagnosticsService;
+        _downloadEngine = downloadEngine;
         _currentAppVersion = _appUpdater?.CurrentVersion ?? "0.0.1";
         _updateRepositoryUrl = _appUpdater?.RepositoryUrl ?? GitHubAppUpdater.DefaultRepositoryUrl;
         _updateStatusMessage = _localization.Get("Settings_UpdateReadyHint");
@@ -633,7 +745,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new("Large", "Settings_TextSize_Large", _localization.Get("Settings_TextSize_Large"))
         ];
 
+        ChartStyleOptions =
+        [
+            new("SmoothWave", "ChartStyle_SmoothWave", _localization.Get("ChartStyle_SmoothWave")),
+            new("TaskManager", "ChartStyle_TaskManager", _localization.Get("ChartStyle_TaskManager")),
+            new("BarHistogram", "ChartStyle_BarHistogram", _localization.Get("ChartStyle_BarHistogram")),
+            new("MinimalLine", "ChartStyle_MinimalLine", _localization.Get("ChartStyle_MinimalLine")),
+            new("Oscilloscope", "ChartStyle_Oscilloscope", _localization.Get("ChartStyle_Oscilloscope"))
+        ];
+
         _localization.LanguageChanged += OnLanguageChanged;
+        SelectLegalDocument(LegalDocumentsProvider.DisclaimerKey);
         LoadFromSettings();
     }
 
@@ -648,6 +770,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public ObservableCollection<LocalizedOptionItem> BackdropOptions { get; }
     public ObservableCollection<LocalizedOptionItem> DensityOptions { get; }
     public ObservableCollection<LocalizedOptionItem> TextSizeOptions { get; }
+    public ObservableCollection<LocalizedOptionItem> ChartStyleOptions { get; }
     public ObservableCollection<DetectedBrowserInfo> DetectedBrowsers { get; } = [];
 
     [ObservableProperty]
@@ -683,6 +806,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SelectedLanguage = LocalizationManager.NormalizeCode(_settings.Language);
             SelectedTheme = normalized.Theme;
             SelectedThemePreset = normalized.ThemePreset;
+            SelectedChartStyle = normalized.ChartStyle;
             AccentColorHex = normalized.AccentColorHex;
             CustomSurfaceColorHex = normalized.CustomSurfaceColorHex;
             CustomCardColorHex = normalized.CustomCardColorHex;
@@ -981,6 +1105,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             Language = SelectedLanguage,
             Theme = SelectedTheme,
             ThemePreset = SelectedThemePreset,
+            ChartStyle = SelectedChartStyle,
             AccentColorHex = string.IsNullOrWhiteSpace(AccentColorHex) ? "#2563EB" : AccentColorHex.Trim(),
             CustomSurfaceColorHex = CustomSurfaceColorHex?.Trim() ?? string.Empty,
             CustomCardColorHex = CustomCardColorHex?.Trim() ?? string.Empty,
@@ -1296,6 +1421,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SelectedLanguage = "system";
             SelectedTheme = "Dark";
             SelectedThemePreset = "Default";
+            SelectedChartStyle = "SmoothWave";
             AccentColorHex = "#2563EB";
             CustomSurfaceColorHex = string.Empty;
             CustomCardColorHex = string.Empty;
@@ -1360,6 +1486,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             Language = LocalizationManager.NormalizeCode(SelectedLanguage),
             Theme = SelectedTheme,
             ThemePreset = SelectedThemePreset,
+            ChartStyle = SelectedChartStyle,
             AccentColorHex = AccentColorHex,
             CustomSurfaceColorHex = CustomSurfaceColorHex,
             CustomCardColorHex = CustomCardColorHex,
@@ -1386,6 +1513,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.Language = normalized.Language;
         _settings.Theme = normalized.Theme;
         _settings.ThemePreset = normalized.ThemePreset;
+        _settings.ChartStyle = normalized.ChartStyle;
         _settings.AccentColorHex = normalized.AccentColorHex;
         _settings.CustomSurfaceColorHex = normalized.CustomSurfaceColorHex;
         _settings.CustomCardColorHex = normalized.CustomCardColorHex;
@@ -1726,8 +1854,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         return _mediaToolCts.Token;
     }
 
-    private Progress<MediaToolDownloadProgress> CreateMediaToolProgressReporter() =>
-        new(p =>
+    private Progress<MediaToolDownloadProgress> CreateMediaToolProgressReporter()
+    {
+        _mediaToolSpeedBuffer.Clear();
+        MediaToolSpeedSamples = Array.Empty<double>();
+        return new(p =>
         {
             IsMediaToolProgressIndeterminate = p.IsIndeterminate;
             var pct = Math.Clamp(p.ProgressPercent, 0, 100);
@@ -1741,6 +1872,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     ? $" · ETA {p.Eta.Value.ToString(@"mm\:ss", CultureInfo.InvariantCulture)}"
                     : string.Empty;
                 MediaToolSpeedDisplay = $"{speedText}{etaText}";
+
+                _mediaToolSpeedBuffer.Add(p.SpeedBytesPerSecond);
+                if (_mediaToolSpeedBuffer.Count > 36)
+                {
+                    _mediaToolSpeedBuffer.RemoveAt(0);
+                }
+
+                MediaToolSpeedSamples = _mediaToolSpeedBuffer.ToArray();
             }
             else
             {
@@ -1752,6 +1891,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 MediaToolsFeedback = p.StatusMessage;
             }
         });
+    }
 
     private void ApplyRemoteCheckStatus(MediaToolRemoteCheck check, bool isFfmpeg)
     {
@@ -2063,13 +2203,33 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task CheckForAppUpdatesAsync()
     {
-        if (_appUpdater is null || IsCheckingOrUpdatingApp)
+        if (_appUpdater is null || Interlocked.CompareExchange(ref _appUpdateRunningGate, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await CheckForAppUpdatesCoreAsync();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _appUpdateRunningGate, 0);
+        }
+    }
+
+    private async Task CheckForAppUpdatesCoreAsync()
+    {
+        if (_appUpdater is null)
         {
             return;
         }
 
         IsCheckingOrUpdatingApp = true;
         UpdateDownloadProgressPercent = 0;
+        AppUpdateSpeedDisplay = string.Empty;
+        _appUpdateSpeedBuffer.Clear();
+        AppUpdateSpeedSamples = Array.Empty<double>();
         UpdateStatusMessage = _localization.Get("Settings_UpdateChecking");
         try
         {
@@ -2111,28 +2271,54 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task DownloadAndInstallUpdateAsync()
     {
-        if (_appUpdater is null || IsCheckingOrUpdatingApp)
+        if (_appUpdater is null || Interlocked.CompareExchange(ref _appUpdateRunningGate, 1, 0) != 0)
         {
             return;
         }
 
-        if (_pendingUpdateInfo is null || !_pendingUpdateInfo.IsUpdateAvailable)
-        {
-            await CheckForAppUpdatesAsync();
-            if (_pendingUpdateInfo is null || !_pendingUpdateInfo.IsUpdateAvailable)
-            {
-                return;
-            }
-        }
-
-        IsCheckingOrUpdatingApp = true;
-        UpdateDownloadProgressPercent = 0;
-        UpdateStatusMessage = _localization.Format("Settings_UpdateDownloading", _pendingUpdateInfo.LatestVersion);
         try
         {
+            if (_pendingUpdateInfo is null || !_pendingUpdateInfo.IsUpdateAvailable)
+            {
+                await CheckForAppUpdatesCoreAsync();
+                if (_pendingUpdateInfo is null || !_pendingUpdateInfo.IsUpdateAvailable)
+                {
+                    return;
+                }
+            }
+
+            IsCheckingOrUpdatingApp = true;
+            UpdateDownloadProgressPercent = 0;
+            AppUpdateSpeedDisplay = string.Empty;
+            _appUpdateSpeedBuffer.Clear();
+            AppUpdateSpeedSamples = Array.Empty<double>();
+            _lastAppUpdateBytes = 0;
+            _lastAppUpdateTick = Stopwatch.GetTimestamp();
+            UpdateStatusMessage = _localization.Format("Settings_UpdateDownloading", _pendingUpdateInfo.LatestVersion);
+
             var progress = new Progress<AppUpdateDownloadProgress>(p =>
             {
                 UpdateDownloadProgressPercent = p.ProgressPercent;
+                var nowTick = Stopwatch.GetTimestamp();
+                var dt = (double)(nowTick - _lastAppUpdateTick) / Stopwatch.Frequency;
+                if (dt >= 0.15 && p.DownloadedBytes >= _lastAppUpdateBytes)
+                {
+                    var speed = (p.DownloadedBytes - _lastAppUpdateBytes) / dt;
+                    _lastAppUpdateBytes = p.DownloadedBytes;
+                    _lastAppUpdateTick = nowTick;
+                    if (speed > 0)
+                    {
+                        AppUpdateSpeedDisplay = DownloadRowViewModel.FormatSpeed(speed);
+                        _appUpdateSpeedBuffer.Add(speed);
+                        if (_appUpdateSpeedBuffer.Count > 36)
+                        {
+                            _appUpdateSpeedBuffer.RemoveAt(0);
+                        }
+
+                        AppUpdateSpeedSamples = _appUpdateSpeedBuffer.ToArray();
+                    }
+                }
+
                 UpdateStatusMessage = p.TotalBytes > 0
                     ? $"{_localization.Format("Settings_UpdateDownloading", _pendingUpdateInfo.LatestVersion)} ({p.ProgressPercent:0.0}%)"
                     : p.StatusMessage;
@@ -2165,7 +2351,126 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         finally
         {
             IsCheckingOrUpdatingApp = false;
+            Interlocked.Exchange(ref _appUpdateRunningGate, 0);
         }
+    }
+
+    // ---- 2x2 Task Manager Telemetry (Diagnostics Tab 6) ----
+
+    private void StartTelemetrySampling()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        _hardwareInfo ??= SystemHardwareInfo.Collect();
+        HardwareSpecsSummary = _hardwareInfo.CompactSummary;
+        _telemetrySampler ??= new AppTelemetrySampler();
+
+        SampleTelemetryOnce();
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            return;
+        }
+
+        if (_telemetryTimer is null)
+        {
+            _telemetryTimer = new System.Windows.Threading.DispatcherTimer(
+                TimeSpan.FromSeconds(1),
+                System.Windows.Threading.DispatcherPriority.Background,
+                (_, _) => SampleTelemetryOnce(),
+                dispatcher);
+        }
+
+        if (!_telemetryTimer.IsEnabled)
+        {
+            _telemetryTimer.Start();
+        }
+    }
+
+    private void StopTelemetrySampling()
+    {
+        if (_telemetryTimer is not null && _telemetryTimer.IsEnabled)
+        {
+            _telemetryTimer.Stop();
+        }
+    }
+
+    public AppResourceSnapshot SampleTelemetryOnce()
+    {
+        _hardwareInfo ??= SystemHardwareInfo.Collect();
+        if (string.IsNullOrEmpty(HardwareSpecsSummary))
+        {
+            HardwareSpecsSummary = _hardwareInfo.CompactSummary;
+        }
+
+        _telemetrySampler ??= new AppTelemetrySampler();
+        double activeNetBps = 0;
+        if (_downloadEngine is not null)
+        {
+            try
+            {
+                activeNetBps = _downloadEngine.GetActiveSnapshots().Sum(static s => s.SpeedBytesPerSecond);
+            }
+            catch
+            {
+                activeNetBps = 0;
+            }
+        }
+
+        var snap = _telemetrySampler.Sample(activeNetBps);
+
+        CpuAppText = $"{snap.AppCpuPercent:0.0}%";
+        CpuSystemText = $"{snap.SystemCpuPercent:0.0}%";
+        RamAppText = DownloadRowViewModel.FormatBytes(snap.MemoryWorkingSetBytes);
+        RamSystemText = $"{snap.SystemRamUsedPercent:0}%";
+        DiskReadText = DownloadRowViewModel.FormatSpeed(snap.DiskReadBytesPerSec);
+        DiskWriteText = DownloadRowViewModel.FormatSpeed(snap.DiskWriteBytesPerSec);
+        NetworkSpeedText = DownloadRowViewModel.FormatSpeed(snap.NetworkBytesPerSec);
+
+        var uptimeStr = snap.Uptime.TotalHours >= 1
+            ? $"{(int)snap.Uptime.TotalHours}h {snap.Uptime.Minutes:D2}m {snap.Uptime.Seconds:D2}s"
+            : $"{snap.Uptime.Minutes:D2}m {snap.Uptime.Seconds:D2}s";
+        TelemetryProcessMeta = $"Handles: {snap.HandleCount} · Threads: {snap.ThreadCount} · Private: {DownloadRowViewModel.FormatBytes(snap.MemoryPrivateBytes)} · Uptime: {uptimeStr}";
+
+        PushTelemetrySample(_cpuAppBuffer, snap.AppCpuPercent);
+        PushTelemetrySample(_cpuSysBuffer, snap.SystemCpuPercent);
+        PushTelemetrySample(_ramBuffer, snap.SystemRamUsedPercent);
+        PushTelemetrySample(_diskReadBuffer, snap.DiskReadBytesPerSec);
+        PushTelemetrySample(_diskWriteBuffer, snap.DiskWriteBytesPerSec);
+        PushTelemetrySample(_netBuffer, snap.NetworkBytesPerSec);
+
+        CpuAppHistory = _cpuAppBuffer.ToArray();
+        CpuSystemHistory = _cpuSysBuffer.ToArray();
+        RamHistory = _ramBuffer.ToArray();
+        DiskReadHistory = _diskReadBuffer.ToArray();
+        DiskWriteHistory = _diskWriteBuffer.ToArray();
+        NetworkHistory = _netBuffer.ToArray();
+
+        return snap;
+    }
+
+    private static void PushTelemetrySample(List<double> buffer, double value)
+    {
+        buffer.Add(Math.Max(0, value));
+        if (buffer.Count > 40)
+        {
+            buffer.RemoveAt(0);
+        }
+    }
+
+    // ---- Legal Documents Viewer (About Tab 7) ----
+
+    [RelayCommand]
+    private void SelectLegalDocument(string? key)
+    {
+        var doc = LegalDocumentsProvider.Load(key);
+        SelectedLegalDocumentKey = doc.Key;
+        SelectedLegalDocumentTitle = doc.Title;
+        SelectedLegalDocumentContent = doc.Content;
     }
 
     public string CurrentRuntimeInfo => $".NET {Environment.Version.Major}.{Environment.Version.Minor} · Windows x64";
@@ -2596,6 +2901,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshOptionLabels(BackdropOptions);
         RefreshOptionLabels(DensityOptions);
         RefreshOptionLabels(TextSizeOptions);
+        RefreshOptionLabels(ChartStyleOptions);
         OnPropertyChanged(nameof(YtDlpButtonLabel));
         OnPropertyChanged(nameof(FfmpegButtonLabel));
         OnPropertyChanged(nameof(PerformanceModeDescription));
@@ -2613,6 +2919,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
+            StopTelemetrySampling();
+            _telemetryTimer = null;
             _mediaToolCts?.Cancel();
             _mediaToolCts?.Dispose();
             _mediaToolCts = null;

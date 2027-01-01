@@ -183,6 +183,7 @@ public sealed class ThemeManagerService : IDisposable
             CardTintStrength = Math.Round(Math.Clamp(source.CardTintStrength, 0.00, 0.40), 2),
             EnableAnimations = source.EnableAnimations,
             ShowSpeedGraphInInspector = source.ShowSpeedGraphInInspector,
+            ChartStyle = string.IsNullOrWhiteSpace(source.ChartStyle) ? "SmoothWave" : source.ChartStyle.Trim(),
             Language = source.Language
         };
     }
@@ -363,6 +364,8 @@ public sealed class ThemeManagerService : IDisposable
             OsChromeStyle.Win10Fluent => Color.FromArgb(isDark ? (byte)0x55 : (byte)0x40, palette.Accent.R, palette.Accent.G, palette.Accent.B),
             OsChromeStyle.Win7Aero => Color.FromArgb(0x90, 0x80, 0xB8, 0xE8),
             OsChromeStyle.AppleLiquidGlass => Color.FromArgb(isDark ? (byte)0x38 : (byte)0xB0, 0xFF, 0xFF, 0xFF),
+            OsChromeStyle.BraunTactile => isDark ? Color.FromRgb(0x32, 0x35, 0x3D) : Color.FromRgb(0xB4, 0xB7, 0xBE),
+            OsChromeStyle.IndigoBento or OsChromeStyle.CyanOutline or OsChromeStyle.OrchidSlate => Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF),
             _ => palette.CardBorder
         });
         resources["App.TitleBarGlossVisibility"] = palette.HasGlossHighlight ? Visibility.Visible : Visibility.Collapsed;
@@ -410,9 +413,10 @@ public sealed class ThemeManagerService : IDisposable
         {
             OsChromeStyle.Win98Classic or OsChromeStyle.Win8Metro => 0.0,
             OsChromeStyle.Win10Fluent => 2.0,
-            OsChromeStyle.WinXP or OsChromeStyle.WinXPOlive or OsChromeStyle.WinXPRoyale or OsChromeStyle.Win7Aero or OsChromeStyle.KaliXfce => 3.0,
+            OsChromeStyle.WinXP or OsChromeStyle.WinXPOlive or OsChromeStyle.WinXPRoyale or OsChromeStyle.Win7Aero or OsChromeStyle.KaliXfce or OsChromeStyle.BraunTactile => 3.0,
+            OsChromeStyle.ObsidianCobalt => 4.0,
             OsChromeStyle.AppleLiquidGlass => 6.0,
-            OsChromeStyle.MacOsAqua or OsChromeStyle.MacOsGraphite or OsChromeStyle.GnomeAdwaita or OsChromeStyle.UbuntuYaru => 5.0,
+            OsChromeStyle.MacOsAqua or OsChromeStyle.MacOsGraphite or OsChromeStyle.GnomeAdwaita or OsChromeStyle.UbuntuYaru or OsChromeStyle.IndigoBento or OsChromeStyle.CyanOutline or OsChromeStyle.PlumSunset or OsChromeStyle.OrchidSlate => 5.0,
             _ => Math.Clamp(settings.ButtonCornerRadius * 0.55, 2.0, 6.0)
         };
         var checkBg = palette.ChromeStyle switch
@@ -646,6 +650,13 @@ public sealed class ThemeManagerService : IDisposable
             var liquidBrush = new LinearGradientBrush(topSpecular, bottomGlass, new Point(0, 0), new Point(0, 1));
             liquidBrush.Freeze();
             return liquidBrush;
+        }
+
+        if (palette.ChromeStyle is OsChromeStyle.IndigoBento or OsChromeStyle.CyanOutline or OsChromeStyle.OrchidSlate)
+        {
+            var bentoGrad = new LinearGradientBrush(start, end, new Point(0, 0.5), new Point(1, 0.5));
+            bentoGrad.Freeze();
+            return bentoGrad;
         }
 
         if (palette.ChromeStyle == OsChromeStyle.Win98Classic)

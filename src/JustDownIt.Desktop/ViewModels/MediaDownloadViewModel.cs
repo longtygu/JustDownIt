@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using JustDownIt.Core.Abstractions;
 using JustDownIt.Core.Media;
 using JustDownIt.Core.Models;
+using JustDownIt.Desktop.Controls;
 using JustDownIt.Desktop.Services;
 
 namespace JustDownIt.Desktop.ViewModels;
@@ -201,6 +202,12 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     private PointCollection _speedGraphAreaPoints = [];
 
     [ObservableProperty]
+    private IReadOnlyList<double> _speedSamplesSnapshot = Array.Empty<double>();
+
+    [ObservableProperty]
+    private SpeedChartStyle _activeChartStyle = SpeedChartStyle.SmoothWave;
+
+    [ObservableProperty]
     private string? _statusMessage;
 
     [ObservableProperty]
@@ -221,7 +228,14 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
         _mediaToolUpdater = mediaToolUpdater;
         _clipboardSetter = clipboardSetter ?? Clipboard.SetText;
         _saveDirectory = _settings.DefaultDownloadDirectory;
+        _activeChartStyle = SpeedChartStyleExtensions.Parse(_settings.ChartStyle);
+        ThemeManagerService.GlobalAppearanceChanged += OnGlobalAppearanceChanged;
         RefreshToolAvailability();
+    }
+
+    private void OnGlobalAppearanceChanged(object? sender, EventArgs e)
+    {
+        ActiveChartStyle = SpeedChartStyleExtensions.Parse(_settings.ChartStyle);
     }
 
     public ObservableCollection<MediaFormatRowViewModel> Formats { get; } = [];
@@ -777,6 +791,7 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
         areaPoints.Freeze();
         SpeedGraphPoints = points;
         SpeedGraphAreaPoints = areaPoints;
+        SpeedSamplesSnapshot = _speedSamples.ToArray();
     }
 
     [RelayCommand]
@@ -807,6 +822,7 @@ public sealed partial class MediaDownloadViewModel : ObservableObject, IDisposab
     public void Dispose()
     {
         _isDisposed = true;
+        ThemeManagerService.GlobalAppearanceChanged -= OnGlobalAppearanceChanged;
         _probeCts?.Cancel();
         _probeCts?.Dispose();
         _probeCts = null;

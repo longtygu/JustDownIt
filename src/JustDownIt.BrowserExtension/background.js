@@ -620,7 +620,7 @@ function inferMediaExtension(url, contentType, streamType) {
   const lowerUrl = (url || "").toLowerCase();
   const lowerMime = (contentType || "").toLowerCase();
 
-  const extMatch = lowerUrl.match(/\.(mp4|m4v|mkv|webm|mov|flv|mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i);
+  const extMatch = lowerUrl.match(/\.(mp4|m4v|mkv|webm|mov|flv|mp3|m4a|flac|aac|ogg|oga|opus|wav|weba|wma|aiff|alac)(\?|$)/i);
   if (extMatch && extMatch[1]) {
     return `.${extMatch[1].toLowerCase()}`;
   }
@@ -631,6 +631,8 @@ function inferMediaExtension(url, contentType, streamType) {
   if (lowerMime.includes("audio/ogg")) return ".ogg";
   if (lowerMime.includes("audio/opus")) return ".opus";
   if (lowerMime.includes("audio/wav") || lowerMime.includes("audio/x-wav") || lowerMime.includes("audio/vnd.wave")) return ".wav";
+  if (lowerMime.includes("audio/x-ms-wma")) return ".wma";
+  if (lowerMime.includes("audio/aiff") || lowerMime.includes("audio/x-aiff")) return ".aiff";
   if (lowerMime.includes("audio/webm")) return ".weba";
   if (lowerMime.includes("video/webm")) return ".webm";
   if (lowerMime.includes("video/x-matroska")) return ".mkv";
@@ -642,7 +644,7 @@ function isAudioOrientedUrlOrHost(url, mime, streamType) {
   const lowerUrl = (url || "").toLowerCase();
   const lowerMime = (mime || "").toLowerCase();
   if (lowerMime.startsWith("audio/") && !lowerMime.includes("mpegurl")) return true;
-  if (/\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(lowerUrl)) return true;
+  if (/\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba|wma|aiff|alac)(\?|$)/i.test(lowerUrl)) return true;
   if (/(sndcdn\.com|soundcloud\.com|zingmp3\.vn|zmdcdn\.me|nhaccuatui\.com|nixcdn\.com|bandcamp\.com|bcbits\.com|mixcloud\.com|audiomack\.com|music\.163\.com|chiasenhac\.vn)/i.test(lowerUrl)) {
     return !/\/video-clip\//i.test(lowerUrl);
   }
@@ -669,11 +671,11 @@ function detectStreamType(url, contentType, contentLength = -1) {
     return "dash";
   }
 
-  // Skip tiny UI click/notification sounds or tiny init/probe chunks when Content-Length is known
-  const isTinyAudioEffect = typeof contentLength === "number" && contentLength > 0 && contentLength < 35_000;
+  // Skip tiny UI click/notification sounds (< 12 KB) or tiny init/probe video chunks when Content-Length is known
+  const isTinyAudioEffect = typeof contentLength === "number" && contentLength > 0 && contentLength < 12_000;
   const isTinyVideoChunk = typeof contentLength === "number" && contentLength > 0 && contentLength < 120_000;
 
-  const isAudioExt = /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(lowerUrl);
+  const isAudioExt = /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba|wma|aiff|alac)(\?|$)/i.test(lowerUrl);
   const isAudioMime = lowerMime.startsWith("audio/");
   const isKnownAudioCdn =
     /(?:mp3-s\d+-zmp3\.zmdcdn\.me|stream\.nixcdn\.com|cf-media\.sndcdn\.com|audio\.sndcdn\.com|t4\.bcbits\.com\/stream\/)/i.test(lowerUrl);
@@ -765,7 +767,7 @@ function getCombinedMediaForTab(tabId, tabUrlFallback = "") {
           ? "hls"
           : /\.mpd(\?|$)/i.test(src.url)
             ? "dash"
-            : /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba)(\?|$)/i.test(src.url)
+            : /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba|wma|aiff|alac)(\?|$)/i.test(src.url)
               ? "audio"
               : "video");
       const isAudio = isAudioOrientedUrlOrHost(src.url, src.mime, srcType);

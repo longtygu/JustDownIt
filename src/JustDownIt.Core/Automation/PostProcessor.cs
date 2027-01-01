@@ -841,6 +841,106 @@ public sealed class PostProcessor : IPostProcessor
             .FirstOrDefault(File.Exists);
     }
 
+    /// <summary>
+    /// On-demand single-file Windows Defender scan invoked from TaskDetailsWindow.
+    /// Completely isolated from the post-download pipeline.
+    /// </summary>
+    public static async Task<DefenderScanResult> ScanFileOnDemandAsync(
+        string filePath,
+        Func<string?>? defenderPathResolver = null,
+        Func<string, string, CancellationToken, Task<int>>? processRunner = null,
+        CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return new DefenderScanResult(
+                DefenderScanOutcome.Skipped,
+                null,
+                "Không tìm thấy tệp trên ổ đĩa để quét.",
+                sw.Elapsed);
+        }
+
+        var mpCmdRun = (defenderPathResolver ?? ResolveDefenderCliPath)();
+        if (string.IsNullOrWhiteSpace(mpCmdRun))
+        {
+            return new DefenderScanResult(
+                DefenderScanOutcome.Skipped,
+                null,
+                "Không tìm thấy Windows Defender CLI (MpCmdRun.exe) trên hệ thống.",
+                sw.Elapsed);
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(filePath);
+            int exitCode;
+            if (processRunner is not null)
+            {
+                var safePath = fullPath.Replace("\"", string.Empty, StringComparison.Ordinal);
+                exitCode = await processRunner(mpCmdRun, $"-Scan -ScanType 3 -File \"{safePath}\"", ct).ConfigureAwait(false);
+            }
+            else
+            {
+                using var proc = new Process
+                {
+                    StartInfo = new ProcessStartInfo
+                    {
+                        FileName = mpCmdRun,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    }
+                };
+                proc.StartInfo.ArgumentList.Add("-Scan");
+                proc.StartInfo.ArgumentList.Add("-ScanType");
+                proc.StartInfo.ArgumentList.Add("3");
+                proc.StartInfo.ArgumentList.Add("-File");
+                proc.StartInfo.ArgumentList.Add(fullPath);
+
+                proc.Start();
+                var outTask = proc.StandardOutput.ReadToEndAsync(ct);
+                var errTask = proc.StandardError.ReadToEndAsync(ct);
+                await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+                _ = await outTask.ConfigureAwait(false);
+                _ = await errTask.ConfigureAwait(false);
+                exitCode = proc.ExitCode;
+            }
+
+            return exitCode switch
+            {
+                0 => new DefenderScanResult(
+                    DefenderScanOutcome.Clean,
+                    0,
+                    $"An toàn — Windows Defender không phát hiện mối đe dọa ({sw.Elapsed.TotalSeconds:0.0}s).",
+                    sw.Elapsed),
+                2 => new DefenderScanResult(
+                    DefenderScanOutcome.ThreatDetected,
+                    2,
+                    "Cảnh báo — Windows Defender phát hiện mối đe dọa tiềm ẩn trong tệp này!",
+                    sw.Elapsed),
+                _ => new DefenderScanResult(
+                    DefenderScanOutcome.Error,
+                    exitCode,
+                    $"Windows Defender trả về mã thoát {exitCode}.",
+                    sw.Elapsed)
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new DefenderScanResult(
+                DefenderScanOutcome.Error,
+                null,
+                $"Lỗi khi quét Defender: {ex.Message}",
+                sw.Elapsed);
+        }
+    }
+
     private static async Task<int> RunProcessAsync(string fileName, string arguments, CancellationToken ct)
     {
         using var process = new Process
@@ -888,3 +988,17 @@ public sealed class PostProcessor : IPostProcessor
         return candidate;
     }
 }
+
+public enum DefenderScanOutcome
+{
+    Clean,
+    ThreatDetected,
+    Skipped,
+    Error
+}
+
+public sealed record DefenderScanResult(
+    DefenderScanOutcome Outcome,
+    int? ExitCode,
+    string Message,
+    TimeSpan Elapsed);

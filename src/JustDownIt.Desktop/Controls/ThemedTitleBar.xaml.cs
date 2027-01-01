@@ -195,6 +195,7 @@ public partial class ThemedTitleBar : UserControl
             case OsChromeStyle.MacOsAqua:
             case OsChromeStyle.MacOsGraphite:
             case OsChromeStyle.AppleLiquidGlass:
+            case OsChromeStyle.PlumSunset:
                 MacTrafficCluster.Visibility = Visibility.Visible;
                 MacMinBtn.Visibility = minVis;
                 MacMaxBtn.Visibility = maxVis;

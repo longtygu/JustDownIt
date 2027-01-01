@@ -72,12 +72,12 @@
     return true;
   }
 
-  // Recursively collect <video>, Bilibili's custom <bwp-video>, and <audio controls> across light DOM and open Shadow Roots
+  // Recursively collect <video>, Bilibili's custom <bwp-video>, and <audio controls>/<audio src> across light DOM and open Shadow Roots
   // (covers Reddit <shreddit-player>, Vimeo, Bilibili, Cloudflare Stream, custom web players).
   function collectMediaElements(root = document, out = [], depth = 0) {
     if (!root || depth > 8) return out;
     try {
-      const media = root.querySelectorAll("video, bwp-video, audio[controls]");
+      const media = root.querySelectorAll("video, bwp-video, audio[controls], audio[src]");
       for (const el of media) {
         out.push(el);
       }
@@ -125,7 +125,7 @@
 
     const rect = el.getBoundingClientRect();
     if (tag === "AUDIO") {
-      return el.controls && rect.width >= 120 && rect.height >= MIN_AUDIO_H;
+      return (el.controls || Boolean(el.currentSrc || el.src)) && rect.width >= 120 && rect.height >= MIN_AUDIO_H;
     }
 
     if (rect.width < MIN_W || rect.height < MIN_H || rect.width * rect.height < MIN_AREA) {
@@ -229,6 +229,9 @@
       if (u.includes(".fbcdn.net/") && u.includes(".mp4")) return 88;
       if (s.type === "video" || /\.(mp4|webm|mkv)(\?|$)/i.test(u)) {
         return 70 + (typeof s.fileSize === "number" && s.fileSize > 1_000_000 ? 15 : 0);
+      }
+      if (s.type === "audio" || /\.(mp3|m4a|flac|aac|ogg|oga|opus|wav|weba|wma|aiff|alac)(\?|$)/i.test(u)) {
+        return 68 + (typeof s.fileSize === "number" && s.fileSize > 250_000 ? 12 : 0);
       }
       return 30;
     };
