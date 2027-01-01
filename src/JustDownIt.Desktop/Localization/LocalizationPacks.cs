@@ -213,7 +213,19 @@ internal static class LocalizationPacks
         ["Shrink_ModeShrink"] = "Сжатие до размера (2-Pass)",
         ["Shrink_Header"] = "Двухпроходное сжатие FFmpeg 2-Pass",
         ["Shrink_Hint"] = "Автоматически рассчитывает оптимальный битрейт и разрешение для лимитов Discord, WhatsApp, Email или заданного размера в МБ.",
-        ["Shrink_CustomTargetLabel"] = "Целевой максимальный размер (МБ)"
+        ["Shrink_CustomTargetLabel"] = "Целевой максимальный размер (МБ)",
+        ["Settings_GradientHeader"] = "Студия градиентов по зонам интерфейса",
+        ["Settings_GradientToggle"] = "Включить градиентную окраску зон",
+        ["Settings_GradientHint"] = "Настраивайте отдельные градиенты для фона окна, панели вкладок, заголовка и карточек с мгновенным предпросмотром.",
+        ["Settings_GradientPresetsLabel"] = "Готовые градиентные пресеты",
+        ["Settings_GradientAngleLabel"] = "Угол градиента",
+        ["Settings_GradientZone_Window"] = "Фон окна",
+        ["Settings_GradientZone_Tabs"] = "Область вкладок и боковая панель",
+        ["Settings_GradientZone_TitleBar"] = "Строка заголовка",
+        ["Settings_GradientZone_Cards"] = "Карточки и панели",
+        ["Settings_GradientStartHex"] = "Начало #Hex",
+        ["Settings_GradientEndHex"] = "Конец #Hex",
+        ["Settings_GradientResetBtn"] = "Сбросить градиент"
     };
 
     public static IReadOnlyDictionary<string, string> JapaneseStrings { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -413,7 +425,19 @@ internal static class LocalizationPacks
         ["Shrink_ModeShrink"] = "指定サイズへ圧縮 (2-Pass)",
         ["Shrink_Header"] = "FFmpeg 2-Pass 容量指定圧縮",
         ["Shrink_Hint"] = "Discord・WhatsApp・メール・任意の MB 上限に収まるよう、最適なビットレートと解像度を自動計算します。",
-        ["Shrink_CustomTargetLabel"] = "目標の最大ファイルサイズ (MB)"
+        ["Shrink_CustomTargetLabel"] = "目標の最大ファイルサイズ (MB)",
+        ["Settings_GradientHeader"] = "エリア別グラデーション配色スタジオ",
+        ["Settings_GradientToggle"] = "エリア別カスタムグラデーションを有効にする",
+        ["Settings_GradientHint"] = "ウィンドウ背景・タブ/サイドバー領域・タイトルバー・カードごとにグラデーションを個別設定できます。",
+        ["Settings_GradientPresetsLabel"] = "グラデーションプリセット",
+        ["Settings_GradientAngleLabel"] = "グラデーション角度",
+        ["Settings_GradientZone_Window"] = "ウィンドウ背景",
+        ["Settings_GradientZone_Tabs"] = "タブ・サイドバー領域",
+        ["Settings_GradientZone_TitleBar"] = "タイトルバー",
+        ["Settings_GradientZone_Cards"] = "カード・パネル",
+        ["Settings_GradientStartHex"] = "開始 #Hex",
+        ["Settings_GradientEndHex"] = "終了 #Hex",
+        ["Settings_GradientResetBtn"] = "グラデーションをリセット"
     };
 
     public static IReadOnlyDictionary<string, string> KoreanStrings { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -613,7 +637,19 @@ internal static class LocalizationPacks
         ["Shrink_ModeShrink"] = "목표 용량 압축 (2-Pass)",
         ["Shrink_Header"] = "FFmpeg 2-Pass 목표 용량 압축",
         ["Shrink_Hint"] = "Discord, WhatsApp, 이메일 또는 지정 MB 한도에 맞도록 최적의 비트레이트와 해상도를 자동 계산합니다.",
-        ["Shrink_CustomTargetLabel"] = "목표 최대 파일 크기 (MB)"
+        ["Shrink_CustomTargetLabel"] = "목표 최대 파일 크기 (MB)",
+        ["Settings_GradientHeader"] = "영역별 그라데이션 색상 스튜디오",
+        ["Settings_GradientToggle"] = "영역별 사용자 지정 그라데이션 사용",
+        ["Settings_GradientHint"] = "창 배경, 탭/사이드바 영역, 제목 표시줄, 카드마다 서로 다른 그라데이션을 실시간 미리보기와 함께 설정합니다.",
+        ["Settings_GradientPresetsLabel"] = "빠른 그라데이션 프리셋",
+        ["Settings_GradientAngleLabel"] = "그라데이션 각도",
+        ["Settings_GradientZone_Window"] = "창 배경",
+        ["Settings_GradientZone_Tabs"] = "탭 및 사이드바 영역",
+        ["Settings_GradientZone_TitleBar"] = "제목 표시줄",
+        ["Settings_GradientZone_Cards"] = "카드 및 패널",
+        ["Settings_GradientStartHex"] = "시작 #Hex",
+        ["Settings_GradientEndHex"] = "끝 #Hex",
+        ["Settings_GradientResetBtn"] = "그라데이션 초기화"
     };
 
     public static IReadOnlyDictionary<string, string> ThaiStrings { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -813,7 +849,19 @@ internal static class LocalizationPacks
         ["Shrink_ModeShrink"] = "บีบอัดตามขนาดเป้าหมาย (2-Pass)",
         ["Shrink_Header"] = "บีบอัดไฟล์ตามขนาดเป้าหมาย (FFmpeg 2-Pass)",
         ["Shrink_Hint"] = "คำนวณบิตเรตและความละเอียดที่เหมาะสมอัตโนมัติเพื่อให้ไฟล์มีขนาดต่ำกว่าขีดจำกัดของ Discord, WhatsApp, อีเมล หรือขนาด MB ที่กำหนดเอง",
-        ["Shrink_CustomTargetLabel"] = "ขนาดไฟล์สูงสุดเป้าหมาย (MB)"
+        ["Shrink_CustomTargetLabel"] = "ขนาดไฟล์สูงสุดเป้าหมาย (MB)",
+        ["Settings_GradientHeader"] = "สตูดิโอไล่สี Gradient แยกตามโซน",
+        ["Settings_GradientToggle"] = "เปิดใช้การไล่สี Gradient แยกตามโซน",
+        ["Settings_GradientHint"] = "ปรับแต่งสีไล่ระดับแยกอิสระสำหรับพื้นหลังหน้าต่าง โซนแท็บ/แถบด้านข้าง แถบชื่อเรื่อง และการ์ดเนื้อหาพร้อมดูตัวอย่างทันที",
+        ["Settings_GradientPresetsLabel"] = "ชุดสี Gradient สำเร็จรูป",
+        ["Settings_GradientAngleLabel"] = "องศาการไล่สี",
+        ["Settings_GradientZone_Window"] = "พื้นหลังหน้าต่าง",
+        ["Settings_GradientZone_Tabs"] = "โซนแท็บและแถบนำทาง",
+        ["Settings_GradientZone_TitleBar"] = "แถบชื่อเรื่อง (Title Bar)",
+        ["Settings_GradientZone_Cards"] = "การ์ดและแผงเนื้อหา",
+        ["Settings_GradientStartHex"] = "สีเริ่มต้น #Hex",
+        ["Settings_GradientEndHex"] = "สีปลายทาง #Hex",
+        ["Settings_GradientResetBtn"] = "รีเซ็ต Gradient"
     };
 
     public static IReadOnlyDictionary<string, string> GermanStrings { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1013,6 +1061,18 @@ internal static class LocalizationPacks
         ["Shrink_ModeShrink"] = "Auf Zielgröße schrumpfen (2-Pass)",
         ["Shrink_Header"] = "FFmpeg 2-Pass Zielgrößen-Komprimierung",
         ["Shrink_Hint"] = "Berechnet automatisch optimale Video-/Audio-Bitrate und Skalierung für Discord, WhatsApp, E-Mail oder eigene MB-Limits.",
-        ["Shrink_CustomTargetLabel"] = "Maximale Zielgröße (MB)"
+        ["Shrink_CustomTargetLabel"] = "Maximale Zielgröße (MB)",
+        ["Settings_GradientHeader"] = "Zonen-Verlaufsstudio (Gradient Studio)",
+        ["Settings_GradientToggle"] = "Benutzerdefinierte Farbverläufe je Bereich aktivieren",
+        ["Settings_GradientHint"] = "Definieren Sie separate Farbverläufe für Fensterhintergrund, Tab-/Seitenleiste, Titelleiste und Karten mit Live-Vorschau.",
+        ["Settings_GradientPresetsLabel"] = "Schnelle Verlaufs-Presets",
+        ["Settings_GradientAngleLabel"] = "Verlaufswinkel",
+        ["Settings_GradientZone_Window"] = "Fensterhintergrund",
+        ["Settings_GradientZone_Tabs"] = "Tab- & Seitenbereich",
+        ["Settings_GradientZone_TitleBar"] = "Titelleiste",
+        ["Settings_GradientZone_Cards"] = "Karten & Bereiche",
+        ["Settings_GradientStartHex"] = "Start #Hex",
+        ["Settings_GradientEndHex"] = "Ende #Hex",
+        ["Settings_GradientResetBtn"] = "Verlauf zurücksetzen"
     };
 }

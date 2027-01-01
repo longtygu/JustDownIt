@@ -229,6 +229,207 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _customProgressColorHex = string.Empty;
 
+    // Per-Zone Gradient Color Studio
+    [ObservableProperty]
+    private bool _enableGradientStudio;
+
+    [ObservableProperty]
+    private string _selectedGradientPreset = "None";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowGradientPreviewBrush))]
+    [NotifyPropertyChangedFor(nameof(TabAreaGradientPreviewBrush))]
+    [NotifyPropertyChangedFor(nameof(TitleBarGradientPreviewBrush))]
+    [NotifyPropertyChangedFor(nameof(CardGradientPreviewBrush))]
+    private double _gradientAngle = 135.0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowGradientPreviewBrush))]
+    private string _windowGradientStartHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowGradientPreviewBrush))]
+    private string _windowGradientEndHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabAreaGradientPreviewBrush))]
+    private string _tabAreaGradientStartHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabAreaGradientPreviewBrush))]
+    private string _tabAreaGradientEndHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TitleBarGradientPreviewBrush))]
+    private string _titleBarGradientStartHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TitleBarGradientPreviewBrush))]
+    private string _titleBarGradientEndHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardGradientPreviewBrush))]
+    private string _cardGradientStartHex = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardGradientPreviewBrush))]
+    private string _cardGradientEndHex = string.Empty;
+
+    public IReadOnlyList<GradientPresetDefinition> GradientPresets => GradientBrushBuilder.BuiltInPresets;
+
+    public System.Windows.Media.Brush WindowGradientPreviewBrush =>
+        (System.Windows.Media.Brush?)GradientBrushBuilder.CreateLinearBrush(WindowGradientStartHex, WindowGradientEndHex, GradientAngle)
+        ?? System.Windows.Media.Brushes.Transparent;
+
+    public System.Windows.Media.Brush TabAreaGradientPreviewBrush =>
+        (System.Windows.Media.Brush?)GradientBrushBuilder.CreateLinearBrush(TabAreaGradientStartHex, TabAreaGradientEndHex, GradientAngle)
+        ?? System.Windows.Media.Brushes.Transparent;
+
+    public System.Windows.Media.Brush TitleBarGradientPreviewBrush =>
+        (System.Windows.Media.Brush?)GradientBrushBuilder.CreateLinearBrush(TitleBarGradientStartHex, TitleBarGradientEndHex, GradientAngle)
+        ?? System.Windows.Media.Brushes.Transparent;
+
+    public System.Windows.Media.Brush CardGradientPreviewBrush =>
+        (System.Windows.Media.Brush?)GradientBrushBuilder.CreateLinearBrush(CardGradientStartHex, CardGradientEndHex, GradientAngle)
+        ?? System.Windows.Media.Brushes.Transparent;
+
+    partial void OnEnableGradientStudioChanged(bool value)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        if (value &&
+            string.IsNullOrWhiteSpace(WindowGradientStartHex) &&
+            string.IsNullOrWhiteSpace(TabAreaGradientStartHex) &&
+            string.IsNullOrWhiteSpace(TitleBarGradientStartHex) &&
+            string.IsNullOrWhiteSpace(CardGradientStartHex))
+        {
+            var isDark = ThemeManagerService.ResolveIsDark(SelectedTheme);
+            ApplyGradientPreset(isDark ? "OceanDepth" : "DaylightSky");
+            return;
+        }
+
+        PreviewAppearanceIfReady();
+    }
+
+    partial void OnGradientAngleChanged(double value) => PreviewAppearanceIfReady();
+    partial void OnWindowGradientStartHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnWindowGradientEndHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnTabAreaGradientStartHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnTabAreaGradientEndHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnTitleBarGradientStartHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnTitleBarGradientEndHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnCardGradientStartHexChanged(string value) => PreviewAppearanceIfReady();
+    partial void OnCardGradientEndHexChanged(string value) => PreviewAppearanceIfReady();
+
+    [RelayCommand]
+    private void ApplyGradientPreset(string? presetId)
+    {
+        var preset = GradientBrushBuilder.FindPreset(presetId);
+        if (preset is null)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            EnableGradientStudio = true;
+            SelectedGradientPreset = preset.Id;
+            SelectedTheme = preset.RecommendedMode;
+            GradientAngle = preset.Angle;
+            WindowGradientStartHex = preset.WindowStartHex;
+            WindowGradientEndHex = preset.WindowEndHex;
+            TabAreaGradientStartHex = preset.TabStartHex;
+            TabAreaGradientEndHex = preset.TabEndHex;
+            TitleBarGradientStartHex = preset.TitleStartHex;
+            TitleBarGradientEndHex = preset.TitleEndHex;
+            CardGradientStartHex = preset.CardStartHex;
+            CardGradientEndHex = preset.CardEndHex;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        PreviewAppearanceIfReady();
+        AppearanceStatusMessage = $"Gradient '{preset.DisplayName}' applied.";
+    }
+
+    [RelayCommand]
+    private void SetGradientAnglePreset(string? angleText)
+    {
+        if (double.TryParse(angleText, NumberStyles.Float, CultureInfo.InvariantCulture, out var deg))
+        {
+            GradientAngle = Math.Round(Math.Clamp(deg, 0.0, 360.0), 0);
+        }
+    }
+
+    [RelayCommand]
+    private void SwapZoneGradient(string? zone)
+    {
+        if (string.IsNullOrWhiteSpace(zone))
+        {
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            switch (zone.Trim().ToLowerInvariant())
+            {
+                case "window":
+                    (WindowGradientStartHex, WindowGradientEndHex) = (WindowGradientEndHex, WindowGradientStartHex);
+                    break;
+                case "tab":
+                    (TabAreaGradientStartHex, TabAreaGradientEndHex) = (TabAreaGradientEndHex, TabAreaGradientStartHex);
+                    break;
+                case "title":
+                    (TitleBarGradientStartHex, TitleBarGradientEndHex) = (TitleBarGradientEndHex, TitleBarGradientStartHex);
+                    break;
+                case "card":
+                    (CardGradientStartHex, CardGradientEndHex) = (CardGradientEndHex, CardGradientStartHex);
+                    break;
+            }
+
+            SelectedGradientPreset = "Custom";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        PreviewAppearanceIfReady();
+    }
+
+    [RelayCommand]
+    private void ResetGradientStudio()
+    {
+        _isLoading = true;
+        try
+        {
+            EnableGradientStudio = false;
+            SelectedGradientPreset = "None";
+            GradientAngle = 135.0;
+            WindowGradientStartHex = string.Empty;
+            WindowGradientEndHex = string.Empty;
+            TabAreaGradientStartHex = string.Empty;
+            TabAreaGradientEndHex = string.Empty;
+            TitleBarGradientStartHex = string.Empty;
+            TitleBarGradientEndHex = string.Empty;
+            CardGradientStartHex = string.Empty;
+            CardGradientEndHex = string.Empty;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        PreviewAppearanceIfReady();
+    }
+
     [ObservableProperty]
     private string _selectedFontFamily = "Segoe UI";
 
@@ -811,6 +1012,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CustomSurfaceColorHex = normalized.CustomSurfaceColorHex;
             CustomCardColorHex = normalized.CustomCardColorHex;
             CustomProgressColorHex = normalized.CustomProgressColorHex;
+            EnableGradientStudio = normalized.EnableGradientStudio;
+            SelectedGradientPreset = normalized.GradientPreset;
+            GradientAngle = normalized.GradientAngle;
+            WindowGradientStartHex = normalized.WindowGradientStartHex;
+            WindowGradientEndHex = normalized.WindowGradientEndHex;
+            TabAreaGradientStartHex = normalized.TabAreaGradientStartHex;
+            TabAreaGradientEndHex = normalized.TabAreaGradientEndHex;
+            TitleBarGradientStartHex = normalized.TitleBarGradientStartHex;
+            TitleBarGradientEndHex = normalized.TitleBarGradientEndHex;
+            CardGradientStartHex = normalized.CardGradientStartHex;
+            CardGradientEndHex = normalized.CardGradientEndHex;
             SelectedFontFamily = normalized.FontFamilyName;
             ButtonCornerRadius = normalized.ButtonCornerRadius;
             UseSystemAccent = normalized.UseSystemAccent;
@@ -1110,6 +1322,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CustomSurfaceColorHex = CustomSurfaceColorHex?.Trim() ?? string.Empty,
             CustomCardColorHex = CustomCardColorHex?.Trim() ?? string.Empty,
             CustomProgressColorHex = CustomProgressColorHex?.Trim() ?? string.Empty,
+            EnableGradientStudio = EnableGradientStudio,
+            GradientPreset = SelectedGradientPreset,
+            GradientAngle = GradientAngle,
+            WindowGradientStartHex = WindowGradientStartHex?.Trim() ?? string.Empty,
+            WindowGradientEndHex = WindowGradientEndHex?.Trim() ?? string.Empty,
+            TabAreaGradientStartHex = TabAreaGradientStartHex?.Trim() ?? string.Empty,
+            TabAreaGradientEndHex = TabAreaGradientEndHex?.Trim() ?? string.Empty,
+            TitleBarGradientStartHex = TitleBarGradientStartHex?.Trim() ?? string.Empty,
+            TitleBarGradientEndHex = TitleBarGradientEndHex?.Trim() ?? string.Empty,
+            CardGradientStartHex = CardGradientStartHex?.Trim() ?? string.Empty,
+            CardGradientEndHex = CardGradientEndHex?.Trim() ?? string.Empty,
             FontFamilyName = SelectedFontFamily,
             ButtonCornerRadius = ButtonCornerRadius,
             UseSystemAccent = UseSystemAccent,
@@ -1152,6 +1375,27 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             customCardHex: CustomCardColorHex?.Trim(),
             customProgressHex: CustomProgressColorHex?.Trim());
 
+        System.Windows.Media.Brush? winGrad = null;
+        System.Windows.Media.Brush? tabGrad = null;
+        System.Windows.Media.Brush? titleGrad = null;
+        System.Windows.Media.Brush? cardGrad = null;
+        System.Windows.Media.Color? titleTextOverride = null;
+        if (EnableGradientStudio)
+        {
+            winGrad = GradientBrushBuilder.CreateLinearBrush(WindowGradientStartHex, WindowGradientEndHex, GradientAngle);
+            tabGrad = GradientBrushBuilder.CreateLinearBrush(TabAreaGradientStartHex, TabAreaGradientEndHex, GradientAngle);
+            titleGrad = GradientBrushBuilder.CreateLinearBrush(TitleBarGradientStartHex, TitleBarGradientEndHex, GradientAngle);
+            cardGrad = GradientBrushBuilder.CreateLinearBrush(CardGradientStartHex, CardGradientEndHex, GradientAngle);
+            if (titleGrad is not null)
+            {
+                var avgTitle = GradientBrushBuilder.ComputeBlendMidpointColor(
+                    TitleBarGradientStartHex,
+                    TitleBarGradientEndHex,
+                    palette.EffectiveTitleBarStart);
+                titleTextOverride = ThemeManagerService.GetContrastForegroundColor(avgTitle);
+            }
+        }
+
         LiveThemePreview = new ThemePreviewSnapshot(
             DisplayName: preset.DisplayName,
             Description: preset.Description,
@@ -1161,7 +1405,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CardCornerRadius: CardCornerRadius,
             ButtonCornerRadius: ButtonCornerRadius,
             IsDark: isDark,
-            Palette: palette);
+            Palette: palette,
+            WindowBgOverride: winGrad,
+            TabAreaBgOverride: tabGrad,
+            TitleBarBgOverride: titleGrad,
+            CardBgOverride: cardGrad,
+            TitleBarTextOverride: titleTextOverride);
     }
 
     public void RevertPreview()
@@ -1191,6 +1440,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CustomSurfaceColorHex = string.Empty;
             CustomCardColorHex = string.Empty;
             CustomProgressColorHex = string.Empty;
+            EnableGradientStudio = false;
+            SelectedGradientPreset = "None";
+            GradientAngle = 135.0;
+            WindowGradientStartHex = string.Empty;
+            WindowGradientEndHex = string.Empty;
+            TabAreaGradientStartHex = string.Empty;
+            TabAreaGradientEndHex = string.Empty;
+            TitleBarGradientStartHex = string.Empty;
+            TitleBarGradientEndHex = string.Empty;
+            CardGradientStartHex = string.Empty;
+            CardGradientEndHex = string.Empty;
             CardCornerRadius = preset.CardCornerRadius;
             ButtonCornerRadius = preset.ButtonCornerRadius;
             if (preset.ChromeStyle == OsChromeStyle.AppleLiquidGlass)
@@ -1240,8 +1500,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         CustomSurfaceColorHex = string.Empty;
         CustomCardColorHex = string.Empty;
         CustomProgressColorHex = string.Empty;
+        EnableGradientStudio = false;
+        SelectedGradientPreset = "None";
+        WindowGradientStartHex = string.Empty;
+        WindowGradientEndHex = string.Empty;
+        TabAreaGradientStartHex = string.Empty;
+        TabAreaGradientEndHex = string.Empty;
+        TitleBarGradientStartHex = string.Empty;
+        TitleBarGradientEndHex = string.Empty;
+        CardGradientStartHex = string.Empty;
+        CardGradientEndHex = string.Empty;
         PreviewAppearanceIfReady();
-        AppearanceStatusMessage = "Cleared custom surface/card/progress color overrides.";
+        AppearanceStatusMessage = "Cleared custom surface/card/progress/gradient color overrides.";
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions IndentedThemeJsonOptions = new() { WriteIndented = true };
@@ -1270,6 +1540,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 CustomSurfaceColorHex,
                 CustomCardColorHex,
                 CustomProgressColorHex,
+                EnableGradientStudio,
+                GradientPreset = SelectedGradientPreset,
+                GradientAngle,
+                WindowGradientStartHex,
+                WindowGradientEndHex,
+                TabAreaGradientStartHex,
+                TabAreaGradientEndHex,
+                TitleBarGradientStartHex,
+                TitleBarGradientEndHex,
+                CardGradientStartHex,
+                CardGradientEndHex,
                 FontFamilyName = SelectedFontFamily,
                 BaseFontSize,
                 CardCornerRadius,
@@ -1426,6 +1707,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CustomSurfaceColorHex = string.Empty;
             CustomCardColorHex = string.Empty;
             CustomProgressColorHex = string.Empty;
+            EnableGradientStudio = false;
+            SelectedGradientPreset = "None";
+            GradientAngle = 135.0;
+            WindowGradientStartHex = string.Empty;
+            WindowGradientEndHex = string.Empty;
+            TabAreaGradientStartHex = string.Empty;
+            TabAreaGradientEndHex = string.Empty;
+            TitleBarGradientStartHex = string.Empty;
+            TitleBarGradientEndHex = string.Empty;
+            CardGradientStartHex = string.Empty;
+            CardGradientEndHex = string.Empty;
             SelectedFontFamily = "Segoe UI";
             ButtonCornerRadius = 8.0;
             UseSystemAccent = false;
@@ -1491,6 +1783,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             CustomSurfaceColorHex = CustomSurfaceColorHex,
             CustomCardColorHex = CustomCardColorHex,
             CustomProgressColorHex = CustomProgressColorHex,
+            EnableGradientStudio = EnableGradientStudio,
+            GradientPreset = SelectedGradientPreset,
+            GradientAngle = GradientAngle,
+            WindowGradientStartHex = WindowGradientStartHex,
+            WindowGradientEndHex = WindowGradientEndHex,
+            TabAreaGradientStartHex = TabAreaGradientStartHex,
+            TabAreaGradientEndHex = TabAreaGradientEndHex,
+            TitleBarGradientStartHex = TitleBarGradientStartHex,
+            TitleBarGradientEndHex = TitleBarGradientEndHex,
+            CardGradientStartHex = CardGradientStartHex,
+            CardGradientEndHex = CardGradientEndHex,
             FontFamilyName = SelectedFontFamily,
             ButtonCornerRadius = ButtonCornerRadius,
             UseSystemAccent = UseSystemAccent,
@@ -1518,6 +1821,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.CustomSurfaceColorHex = normalized.CustomSurfaceColorHex;
         _settings.CustomCardColorHex = normalized.CustomCardColorHex;
         _settings.CustomProgressColorHex = normalized.CustomProgressColorHex;
+        _settings.EnableGradientStudio = normalized.EnableGradientStudio;
+        _settings.GradientPreset = normalized.GradientPreset;
+        _settings.GradientAngle = normalized.GradientAngle;
+        _settings.WindowGradientStartHex = normalized.WindowGradientStartHex;
+        _settings.WindowGradientEndHex = normalized.WindowGradientEndHex;
+        _settings.TabAreaGradientStartHex = normalized.TabAreaGradientStartHex;
+        _settings.TabAreaGradientEndHex = normalized.TabAreaGradientEndHex;
+        _settings.TitleBarGradientStartHex = normalized.TitleBarGradientStartHex;
+        _settings.TitleBarGradientEndHex = normalized.TitleBarGradientEndHex;
+        _settings.CardGradientStartHex = normalized.CardGradientStartHex;
+        _settings.CardGradientEndHex = normalized.CardGradientEndHex;
         _settings.FontFamilyName = normalized.FontFamilyName;
         _settings.ButtonCornerRadius = normalized.ButtonCornerRadius;
         _settings.UseSystemAccent = normalized.UseSystemAccent;

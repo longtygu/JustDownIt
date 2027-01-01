@@ -13,8 +13,23 @@ public partial class LegalNoticeWindow : AppFluentWindow
     {
         InitializeComponent();
         _themeManager = themeManager;
+        ClampToWorkArea();
         SourceInitialized += (_, _) => _themeManager.ApplyToWindow(this);
-        SelectDocument("DISCLAIMER");
+        SelectDocument(LegalDocumentsProvider.DisclaimerKey);
+    }
+
+    private void ClampToWorkArea()
+    {
+        var workArea = SystemParameters.WorkArea;
+        if (workArea.Width > 0 && workArea.Height > 0)
+        {
+            var maxW = Math.Max(480, workArea.Width - 40);
+            var maxH = Math.Max(420, workArea.Height - 40);
+            Width = Math.Min(780, maxW);
+            Height = Math.Min(640, maxH);
+            MinWidth = Math.Min(640, maxW);
+            MinHeight = Math.Min(520, maxH);
+        }
     }
 
     private void OnSelectDocClicked(object sender, RoutedEventArgs e)
@@ -30,11 +45,12 @@ public partial class LegalNoticeWindow : AppFluentWindow
         DocumentViewerBox.Text = LegalDocumentsProvider.LoadDocument(key);
         DocumentViewerBox.ScrollToHome();
 
-        BtnDisclaimer.Appearance = key == "DISCLAIMER" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-        BtnPrivacy.Appearance = key == "PRIVACY" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-        BtnLicense.Appearance = key == "LICENSE" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-        BtnSecurity.Appearance = key == "SECURITY" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-        BtnThirdParty.Appearance = key == "THIRD_PARTY" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnDisclaimer.Appearance = key == LegalDocumentsProvider.DisclaimerKey ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnPrivacy.Appearance = key == LegalDocumentsProvider.PrivacyKey ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnLicense.Appearance = key == LegalDocumentsProvider.LicenseKey ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnSecurity.Appearance = key == LegalDocumentsProvider.SecurityKey ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnThirdParty.Appearance = key == LegalDocumentsProvider.ThirdPartyKey ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnNotice.Appearance = key == LegalDocumentsProvider.NoticeKey ? ControlAppearance.Primary : ControlAppearance.Secondary;
     }
 
     private void OnAcceptClicked(object sender, RoutedEventArgs e)

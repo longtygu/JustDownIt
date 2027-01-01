@@ -5,11 +5,12 @@
                           xmlns:controls="clr-namespace:JustDownIt.Desktop.Controls"
                           xmlns:loc="clr-namespace:JustDownIt.Desktop.Localization"
                           Title="{loc:Loc Legal_Title}"
-                          Icon="pack://application:,,,/Resources/AppIcon.ico"
-                          Width="720"
-                          Height="580"
-                          MinWidth="600"
-                          MinHeight="480"
+                          Icon="pack://application:,,,/JustDownIt;component/Resources/AppIcon.ico"
+                          Width="780"
+                          Height="640"
+                          MinWidth="640"
+                          MinHeight="520"
+                          ResizeMode="CanResize"
                           WindowStartupLocation="CenterScreen"
                           ExtendsContentIntoTitleBar="True"
                           Background="{DynamicResource App.WindowBg}">
@@ -33,7 +34,7 @@
             </Grid.RowDefinitions>
 
             <!-- Summary Banner -->
-            <Border Grid.Row="0" Style="{StaticResource AppCardStyle}" Margin="0,0,0,10">
+            <Border Grid.Row="0" Style="{DynamicResource AppCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <ui:SymbolIcon Symbol="ShieldCheckmark24"
@@ -45,6 +46,7 @@
                                    FontSize="{DynamicResource App.FontSize.Subtitle}"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource App.TextPrimary}"
+                                   TextWrapping="Wrap"
                                    VerticalAlignment="Center" />
                     </StackPanel>
                     <TextBlock Text="{loc:Loc Legal_ModalSummary}"
@@ -54,13 +56,14 @@
                 </StackPanel>
             </Border>
 
-            <!-- Legal Document Tabs -->
+            <!-- Legal Document Tabs (all 6 bundled Apache-2.0 legal docs) -->
             <WrapPanel Grid.Row="1" Margin="0,0,0,8">
-                <ui:Button x:Name="BtnDisclaimer" Content="Disclaimer" Tag="DISCLAIMER" Click="OnSelectDocClicked" Padding="10,4" Margin="0,0,6,4" />
-                <ui:Button x:Name="BtnPrivacy" Content="Privacy" Tag="PRIVACY" Click="OnSelectDocClicked" Padding="10,4" Margin="0,0,6,4" />
-                <ui:Button x:Name="BtnLicense" Content="Apache-2.0" Tag="LICENSE" Click="OnSelectDocClicked" Padding="10,4" Margin="0,0,6,4" />
-                <ui:Button x:Name="BtnSecurity" Content="Security" Tag="SECURITY" Click="OnSelectDocClicked" Padding="10,4" Margin="0,0,6,4" />
-                <ui:Button x:Name="BtnThirdParty" Content="Third-Party" Tag="THIRD_PARTY" Click="OnSelectDocClicked" Padding="10,4" Margin="0,0,0,4" />
+                <ui:Button x:Name="BtnDisclaimer" Content="{loc:Loc Legal_Tab_Disclaimer}" Tag="DISCLAIMER" Click="OnSelectDocClicked" Padding="10,5" Margin="0,0,6,6" />
+                <ui:Button x:Name="BtnPrivacy" Content="{loc:Loc Legal_Tab_Privacy}" Tag="PRIVACY" Click="OnSelectDocClicked" Padding="10,5" Margin="0,0,6,6" />
+                <ui:Button x:Name="BtnLicense" Content="{loc:Loc Legal_Tab_License}" Tag="LICENSE" Click="OnSelectDocClicked" Padding="10,5" Margin="0,0,6,6" />
+                <ui:Button x:Name="BtnSecurity" Content="{loc:Loc Legal_Tab_Security}" Tag="SECURITY" Click="OnSelectDocClicked" Padding="10,5" Margin="0,0,6,6" />
+                <ui:Button x:Name="BtnThirdParty" Content="{loc:Loc Legal_Tab_ThirdParty}" Tag="THIRD_PARTY" Click="OnSelectDocClicked" Padding="10,5" Margin="0,0,6,6" />
+                <ui:Button x:Name="BtnNotice" Content="{loc:Loc Legal_Tab_Notice}" Tag="NOTICE" Click="OnSelectDocClicked" Padding="10,5" Margin="0,0,0,6" />
             </WrapPanel>
 
             <!-- Full Document Reader -->
@@ -83,36 +86,51 @@
             </Border>
         </Grid>
 
-        <!-- Footer Confirmation Buttons -->
+        <!-- Footer Confirmation Area (2-row Grid: never clips buttons at any DPI or language) -->
         <Border Grid.Row="2"
                 Background="{DynamicResource App.ToolbarBg}"
                 BorderBrush="{DynamicResource App.DividerBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="18,12">
-            <DockPanel>
-                <TextBlock Text="{loc:Loc Legal_ModalFootNote}"
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="{loc:Loc Legal_ModalFootNote}"
                            FontSize="11.5"
                            Foreground="{DynamicResource App.TextSecondary}"
-                           VerticalAlignment="Center"
                            TextWrapping="Wrap"
-                           Margin="0,0,14,0" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Style="{StaticResource ActionRedButtonStyle}"
+                           Margin="0,0,0,10" />
+
+                <WrapPanel Grid.Row="1"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center">
+                    <Button x:Name="BtnDecline"
+                            Style="{DynamicResource ActionRedButtonStyle}"
                             Click="OnDeclineClicked"
-                            Padding="16,7"
+                            MinWidth="136"
+                            MinHeight="38"
+                            Padding="16,8"
                             Margin="0,0,10,0">
-                        <TextBlock Text="{loc:Loc Legal_DeclineBtn}" Foreground="White" FontWeight="SemiBold" />
+                        <TextBlock Text="{loc:Loc Legal_DeclineBtn}" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </Button>
-                    <Button Style="{StaticResource ActionGreenButtonStyle}"
+                    <Button x:Name="BtnAccept"
+                            Style="{DynamicResource ActionGreenButtonStyle}"
                             Click="OnAcceptClicked"
-                            Padding="20,7">
-                        <StackPanel Orientation="Horizontal">
+                            IsDefault="True"
+                            MinWidth="176"
+                            MinHeight="38"
+                            Padding="20,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ui:SymbolIcon Symbol="Checkmark24" FontSize="14" Foreground="White" Margin="0,0,6,0" />
-                            <TextBlock Text="{loc:Loc Legal_AcceptBtn}" Foreground="White" FontWeight="Bold" />
+                            <TextBlock Text="{loc:Loc Legal_AcceptBtn}" Foreground="White" FontWeight="Bold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                </StackPanel>
-            </DockPanel>
+                </WrapPanel>
+            </Grid>
         </Border>
     </Grid>
 </controls:AppFluentWindow>

@@ -111,7 +111,8 @@ public static partial class WindowTransparencyHelper
         string? backdropType,
         bool isDarkMode,
         bool forceOpaque = false,
-        int backdropBlurStrength = 60)
+        int backdropBlurStrength = 60,
+        Brush? windowBackgroundOverride = null)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(palette);
@@ -125,9 +126,17 @@ public static partial class WindowTransparencyHelper
             ? 0
             : Math.Clamp((int)Math.Round((1.0 - (s.A / 255.0)) * 100.0), 0, 70);
 
-        var bgBrush = new SolidColorBrush(forceOpaque ? solidSurface : s);
-        bgBrush.Freeze();
-        window.Background = bgBrush;
+        if (windowBackgroundOverride is not null)
+        {
+            window.Background = windowBackgroundOverride;
+        }
+        else
+        {
+            var bgBrush = new SolidColorBrush(forceOpaque ? solidSurface : s);
+            bgBrush.Freeze();
+            window.Background = bgBrush;
+        }
+
         EnsurePerPixelChrome(window);
 
         var isPerPixel = window.AllowsTransparency;

@@ -184,6 +184,17 @@ public sealed class ThemeManagerService : IDisposable
             EnableAnimations = source.EnableAnimations,
             ShowSpeedGraphInInspector = source.ShowSpeedGraphInInspector,
             ChartStyle = string.IsNullOrWhiteSpace(source.ChartStyle) ? "SmoothWave" : source.ChartStyle.Trim(),
+            EnableGradientStudio = source.EnableGradientStudio,
+            GradientPreset = string.IsNullOrWhiteSpace(source.GradientPreset) ? "None" : source.GradientPreset.Trim(),
+            GradientAngle = Math.Round(Math.Clamp(source.GradientAngle, 0.0, 360.0), 0),
+            WindowGradientStartHex = NormalizeOptionalHex(source.WindowGradientStartHex),
+            WindowGradientEndHex = NormalizeOptionalHex(source.WindowGradientEndHex),
+            TabAreaGradientStartHex = NormalizeOptionalHex(source.TabAreaGradientStartHex),
+            TabAreaGradientEndHex = NormalizeOptionalHex(source.TabAreaGradientEndHex),
+            TitleBarGradientStartHex = NormalizeOptionalHex(source.TitleBarGradientStartHex),
+            TitleBarGradientEndHex = NormalizeOptionalHex(source.TitleBarGradientEndHex),
+            CardGradientStartHex = NormalizeOptionalHex(source.CardGradientStartHex),
+            CardGradientEndHex = NormalizeOptionalHex(source.CardGradientEndHex),
             Language = source.Language
         };
     }
@@ -235,13 +246,23 @@ public sealed class ThemeManagerService : IDisposable
         var palette = BuildCurrentPalette(isDark);
         if (window is AppFluentWindow)
         {
+            var forceOpaque = AppearancePaletteBuilder.IsSolid(_currentSettings.WindowOpacity);
+            Brush? windowGradient = _currentSettings.EnableGradientStudio
+                ? GradientBrushBuilder.CreateLinearBrush(
+                    _currentSettings.WindowGradientStartHex,
+                    _currentSettings.WindowGradientEndHex,
+                    _currentSettings.GradientAngle,
+                    forceOpaque ? (byte)255 : palette.WindowSurface.A)
+                : null;
+
             LastEffectiveMaterial = WindowTransparencyHelper.Apply(
                 window,
                 palette,
                 _currentSettings.WindowBackdrop,
                 isDark,
-                forceOpaque: AppearancePaletteBuilder.IsSolid(_currentSettings.WindowOpacity),
-                backdropBlurStrength: _currentSettings.BackdropBlurStrength);
+                forceOpaque: forceOpaque,
+                backdropBlurStrength: _currentSettings.BackdropBlurStrength,
+                windowBackgroundOverride: windowGradient);
         }
         else if (window is FluentWindow)
         {
@@ -370,6 +391,66 @@ public sealed class ThemeManagerService : IDisposable
         });
         resources["App.TitleBarGlossVisibility"] = palette.HasGlossHighlight ? Visibility.Visible : Visibility.Collapsed;
         resources["App.CardBorderThickness"] = palette.HasClassicBevel ? new Thickness(2) : new Thickness(1);
+
+        // Per-Zone Gradient Studio overrides (Window Background, Tab/Sidebar Rail, Title Bar, Cards)
+        if (settings.EnableGradientStudio)
+        {
+            var windowGrad = GradientBrushBuilder.CreateLinearBrush(
+                settings.WindowGradientStartHex,
+                settings.WindowGradientEndHex,
+                settings.GradientAngle,
+                palette.WindowSurface.A);
+            if (windowGrad is not null)
+            {
+                resources["App.WindowBg"] = windowGrad;
+            }
+
+            var tabGrad = GradientBrushBuilder.CreateLinearBrush(
+                settings.TabAreaGradientStartHex,
+                settings.TabAreaGradientEndHex,
+                settings.GradientAngle,
+                palette.Panel.A);
+            if (tabGrad is not null)
+            {
+                resources["App.SidebarBg"] = tabGrad;
+                resources["App.ToolbarBg"] = tabGrad;
+            }
+
+            var titleGrad = GradientBrushBuilder.CreateLinearBrush(
+                settings.TitleBarGradientStartHex,
+                settings.TitleBarGradientEndHex,
+                settings.GradientAngle);
+            if (titleGrad is not null)
+            {
+                resources["App.TitleBarBg"] = titleGrad;
+                var avgTitle = GradientBrushBuilder.ComputeBlendMidpointColor(
+                    settings.TitleBarGradientStartHex,
+                    settings.TitleBarGradientEndHex,
+                    palette.EffectiveTitleBarStart);
+                var titleFg = GetContrastForegroundColor(avgTitle);
+                var gradTitleIsLight = titleFg != Colors.White;
+                SetBrush(resources, "App.TitleBarText", titleFg);
+                SetBrush(resources, "App.TitleBarBtnHover", gradTitleIsLight
+                    ? Color.FromArgb(0x18, 0x00, 0x00, 0x00)
+                    : Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+                SetBrush(resources, "App.TitleBarBtnPressed", gradTitleIsLight
+                    ? Color.FromArgb(0x2C, 0x00, 0x00, 0x00)
+                    : Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+                SetBrush(resources, "App.LinuxBtnBg", gradTitleIsLight
+                    ? Color.FromArgb(0x16, 0x00, 0x00, 0x00)
+                    : Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+            }
+
+            var cardGrad = GradientBrushBuilder.CreateLinearBrush(
+                settings.CardGradientStartHex,
+                settings.CardGradientEndHex,
+                settings.GradientAngle,
+                palette.Card.A);
+            if (cardGrad is not null)
+            {
+                resources["App.CardBg"] = cardGrad;
+            }
+        }
 
         if (isDark)
         {

@@ -18,6 +18,7 @@ using JustDownIt.Desktop.Controls;
 using JustDownIt.Desktop.Localization;
 using JustDownIt.Desktop.Services;
 using JustDownIt.Desktop.ViewModels;
+using JustDownIt.Desktop.Views;
 using Xunit;
 
 namespace JustDownIt.Tests.Polish;
@@ -327,7 +328,12 @@ public sealed class V2BackportFeaturesTests
             "Telemetry_Header", "Telemetry_CpuTitle", "Telemetry_MemoryTitle",
             "Telemetry_DiskTitle", "Telemetry_NetworkTitle",
             "Shrink_ModeConvert", "Shrink_ModeShrink", "Shrink_Header",
-            "Details_TabPreview", "Details_ScanDefenderBtn"
+            "Details_TabPreview", "Details_ScanDefenderBtn",
+            "Settings_GradientHeader", "Settings_GradientToggle", "Settings_GradientHint",
+            "Settings_GradientPresetsLabel", "Settings_GradientAngleLabel",
+            "Settings_GradientZone_Window", "Settings_GradientZone_Tabs",
+            "Settings_GradientZone_TitleBar", "Settings_GradientZone_Cards",
+            "Settings_GradientStartHex", "Settings_GradientEndHex", "Settings_GradientResetBtn"
         };
 
         var langs = new[] { "en", "vi", "ru", "ja", "ko", "th", "de" };
@@ -349,6 +355,167 @@ public sealed class V2BackportFeaturesTests
         {
             LocalizationManager.Instance.SetLanguage(previous);
         }
+    }
+
+    [Fact]
+    public void GradientStudio_BuildsPerZoneBrushesAndNormalizesSettings()
+    {
+        Assert.Equal(8, GradientBrushBuilder.BuiltInPresets.Count);
+
+        foreach (var preset in GradientBrushBuilder.BuiltInPresets)
+        {
+            var win = GradientBrushBuilder.CreateLinearBrush(preset.WindowStartHex, preset.WindowEndHex, preset.Angle);
+            var tab = GradientBrushBuilder.CreateLinearBrush(preset.TabStartHex, preset.TabEndHex, preset.Angle);
+            var title = GradientBrushBuilder.CreateLinearBrush(preset.TitleStartHex, preset.TitleEndHex, preset.Angle);
+            var card = GradientBrushBuilder.CreateLinearBrush(preset.CardStartHex, preset.CardEndHex, preset.Angle);
+
+            Assert.NotNull(win);
+            Assert.NotNull(tab);
+            Assert.NotNull(title);
+            Assert.NotNull(card);
+            Assert.True(win!.IsFrozen);
+            Assert.True(tab!.IsFrozen);
+            Assert.True(title!.IsFrozen);
+            Assert.True(card!.IsFrozen);
+            Assert.NotEqual(preset.WindowStartHex, preset.TitleStartHex);
+        }
+
+        // Invalid hex returns null gracefully
+        Assert.Null(GradientBrushBuilder.CreateLinearBrush("", "#123456", 90));
+        Assert.Null(GradientBrushBuilder.CreateLinearBrush("not-a-color", "#123456", 90));
+
+        // NormalizeAppearance clamps GradientAngle (0..360) and normalizes hex casing
+        var normalized = ThemeManagerService.NormalizeAppearance(new PortableSettings
+        {
+            EnableGradientStudio = true,
+            GradientPreset = "OceanDepth",
+            GradientAngle = 420,
+            WindowGradientStartHex = "0b1220",
+            WindowGradientEndHex = "#132a4a",
+            TabAreaGradientStartHex = "#101b33",
+            TabAreaGradientEndHex = "#1b2e4b",
+            TitleBarGradientStartHex = "#0f3460",
+            TitleBarGradientEndHex = "#0284c7",
+            CardGradientStartHex = "#162238",
+            CardGradientEndHex = "#1e314d"
+        });
+        Assert.True(normalized.EnableGradientStudio);
+        Assert.Equal(360.0, normalized.GradientAngle);
+        Assert.Equal("#0B1220", normalized.WindowGradientStartHex);
+        Assert.Equal("#0284C7", normalized.TitleBarGradientEndHex);
+
+        // SettingsViewModel applies presets, swaps zones, updates LiveThemePreview, and resets cleanly
+        var tmpDir = Path.Combine(Path.GetTempPath(), "jdi-grad-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            var settings = new PortableSettings();
+            var store = new PortableSettingsStore(Path.Combine(tmpDir, "config.json"));
+            using var themeManager = new ThemeManagerService();
+            using var vm = new SettingsViewModel(
+                settings,
+                store,
+                new TokenBucketBandwidthLimiter(),
+                themeManager,
+                new DummyStartup(),
+                new DummyClipboard());
+
+            vm.ApplyGradientPresetCommand.Execute("SunsetEmber");
+            Assert.True(vm.EnableGradientStudio);
+            Assert.Equal("SunsetEmber", vm.SelectedGradientPreset);
+            Assert.Equal("#9D174D", vm.TitleBarGradientStartHex);
+            Assert.Equal("#EA580C", vm.TitleBarGradientEndHex);
+            Assert.NotNull(vm.LiveThemePreview?.WindowBgOverride);
+            Assert.NotNull(vm.LiveThemePreview?.TabAreaBgOverride);
+            Assert.NotNull(vm.LiveThemePreview?.TitleBarBgOverride);
+            Assert.NotNull(vm.LiveThemePreview?.CardBgOverride);
+
+            vm.SwapZoneGradientCommand.Execute("title");
+            Assert.Equal("#EA580C", vm.TitleBarGradientStartHex);
+            Assert.Equal("#9D174D", vm.TitleBarGradientEndHex);
+
+            vm.ResetGradientStudioCommand.Execute(null);
+            Assert.False(vm.EnableGradientStudio);
+            Assert.Equal(string.Empty, vm.WindowGradientStartHex);
+            Assert.Null(vm.LiveThemePreview?.WindowBgOverride);
+        }
+        finally
+        {
+            try { Directory.Delete(tmpDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void LegalNoticeWindow_InstantiatesCleanlyOnStaWithVisibleActionButtons()
+    {
+        Exception? staEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var themeManager = new ThemeManagerService();
+                var win = new LegalNoticeWindow(themeManager);
+
+                Assert.NotNull(win.FindName("BtnDisclaimer"));
+                Assert.NotNull(win.FindName("BtnPrivacy"));
+                Assert.NotNull(win.FindName("BtnLicense"));
+                Assert.NotNull(win.FindName("BtnSecurity"));
+                Assert.NotNull(win.FindName("BtnThirdParty"));
+                Assert.NotNull(win.FindName("BtnNotice"));
+
+                var accept = Assert.IsType<System.Windows.Controls.Button>(win.FindName("BtnAccept"));
+                var decline = Assert.IsType<System.Windows.Controls.Button>(win.FindName("BtnDecline"));
+                Assert.Equal(Visibility.Visible, accept.Visibility);
+                Assert.Equal(Visibility.Visible, decline.Visibility);
+                Assert.True(accept.IsDefault);
+                Assert.True(accept.MinWidth >= 150);
+                Assert.True(decline.MinWidth >= 120);
+            }
+            catch (Exception ex)
+            {
+                staEx = ex;
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)));
+        if (staEx is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(staEx).Throw();
+        }
+    }
+
+    [Fact]
+    public void InstallerLegalNotice_ExistsAndReferencedInIss()
+    {
+        var cur = new DirectoryInfo(AppContext.BaseDirectory);
+        string? repoRoot = null;
+        for (var i = 0; i < 8 && cur is not null; i++)
+        {
+            if (File.Exists(Path.Combine(cur.FullName, "JustDownIt.sln")))
+            {
+                repoRoot = cur.FullName;
+                break;
+            }
+
+            cur = cur.Parent;
+        }
+
+        Assert.False(string.IsNullOrWhiteSpace(repoRoot));
+        var noticePath = Path.Combine(repoRoot!, "installer", "INSTALLER_LEGAL_NOTICE.txt");
+        var issPath = Path.Combine(repoRoot!, "installer", "JustDownIt.iss");
+
+        Assert.True(File.Exists(noticePath), "installer/INSTALLER_LEGAL_NOTICE.txt must exist");
+        var bytes = File.ReadAllBytes(noticePath);
+        Assert.True(bytes.Length > 400);
+        Assert.Equal(0xEF, bytes[0]);
+        Assert.Equal(0xBB, bytes[1]);
+        Assert.Equal(0xBF, bytes[2]);
+
+        var issContent = File.ReadAllText(issPath);
+        Assert.Contains(@"LicenseFile=..\LICENSE", issContent, StringComparison.Ordinal);
+        Assert.Contains("InfoBeforeFile=INSTALLER_LEGAL_NOTICE.txt", issContent, StringComparison.Ordinal);
     }
 
     private sealed class SlowFakeAppUpdater : IAppUpdater

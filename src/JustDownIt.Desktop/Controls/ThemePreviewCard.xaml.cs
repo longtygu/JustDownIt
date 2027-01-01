@@ -14,7 +14,12 @@ public sealed record ThemePreviewSnapshot(
     double CardCornerRadius,
     double ButtonCornerRadius,
     bool IsDark,
-    AppearancePalette Palette);
+    AppearancePalette Palette,
+    Brush? WindowBgOverride = null,
+    Brush? TabAreaBgOverride = null,
+    Brush? TitleBarBgOverride = null,
+    Brush? CardBgOverride = null,
+    Color? TitleBarTextOverride = null);
 
 public partial class ThemePreviewCard : UserControl
 {
@@ -49,15 +54,15 @@ public partial class ThemePreviewCard : UserControl
         var font = new FontFamily(string.IsNullOrWhiteSpace(snap.FontFamilyName) ? "Segoe UI" : snap.FontFamilyName);
         MiniWindowFrame.SetValue(TextBlock.FontFamilyProperty, font);
 
-        var winSurf = new SolidColorBrush(Color.FromArgb(255, p.WindowSurface.R, p.WindowSurface.G, p.WindowSurface.B));
-        var panel = new SolidColorBrush(Color.FromArgb(255, p.Panel.R, p.Panel.G, p.Panel.B));
-        var card = new SolidColorBrush(Color.FromArgb(255, p.Card.R, p.Card.G, p.Card.B));
+        Brush winSurf = snap.WindowBgOverride ?? new SolidColorBrush(Color.FromArgb(255, p.WindowSurface.R, p.WindowSurface.G, p.WindowSurface.B));
+        Brush panel = snap.TabAreaBgOverride ?? new SolidColorBrush(Color.FromArgb(255, p.Panel.R, p.Panel.G, p.Panel.B));
+        Brush card = snap.CardBgOverride ?? new SolidColorBrush(Color.FromArgb(255, p.Card.R, p.Card.G, p.Card.B));
         var cardInner = new SolidColorBrush(Color.FromArgb(255, p.CardInner.R, p.CardInner.G, p.CardInner.B));
         var border = new SolidColorBrush(p.CardBorder);
         var accent = new SolidColorBrush(p.Accent);
         var progress = new SolidColorBrush(p.EffectiveProgressFill);
-        var titleBg = ThemeManagerService.BuildTitleBarBrush(p);
-        var titleText = new SolidColorBrush(p.EffectiveTitleBarText);
+        var titleBg = snap.TitleBarBgOverride ?? ThemeManagerService.BuildTitleBarBrush(p);
+        var titleText = new SolidColorBrush(snap.TitleBarTextOverride ?? p.EffectiveTitleBarText);
         var textPrimary = new SolidColorBrush(snap.IsDark ? Color.FromRgb(0xF3, 0xF6, 0xFC) : Color.FromRgb(0x11, 0x18, 0x27));
         var textSecondary = new SolidColorBrush(snap.IsDark ? Color.FromRgb(0x9C, 0xA8, 0xBA) : Color.FromRgb(0x4B, 0x55, 0x63));
 

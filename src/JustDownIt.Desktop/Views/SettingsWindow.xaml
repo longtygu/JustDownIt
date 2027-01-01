@@ -620,7 +620,185 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 4. Live Speed Chart Style Selector + Preview (5 Styles from V2) -->
+                            <!-- 4. Phối màu Gradient theo từng vùng (Nền cửa sổ, Vùng Tab/Sidebar, Thanh tiêu đề, Thẻ nội dung) -->
+                            <Border Style="{StaticResource AppCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ui:SymbolIcon Symbol="ColorFill24" FontSize="18" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,8,0" />
+                                            <TextBlock Text="{loc:Loc Settings_GradientHeader}"
+                                                       FontSize="{DynamicResource App.FontSize.Subtitle}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource App.TextPrimary}" />
+                                        </StackPanel>
+                                        <ui:Button Grid.Column="1"
+                                                   Content="{loc:Loc Settings_GradientResetBtn}"
+                                                   Command="{Binding ResetGradientStudioCommand}"
+                                                   Padding="10,4" />
+                                    </Grid>
+
+                                    <ui:ToggleSwitch Content="{loc:Loc Settings_GradientToggle}"
+                                                     IsChecked="{Binding EnableGradientStudio}"
+                                                     Margin="0,0,0,6" />
+                                    <TextBlock Text="{loc:Loc Settings_GradientHint}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource App.TextSecondary}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,10" />
+
+                                    <StackPanel Visibility="{Binding EnableGradientStudio, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <!-- 8 Curated Multi-Zone Gradient Presets -->
+                                        <TextBlock Text="{loc:Loc Settings_GradientPresetsLabel}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource App.TextPrimary}"
+                                                   Margin="0,0,0,6" />
+                                        <ItemsControl ItemsSource="{Binding GradientPresets}" Margin="0,0,0,10">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <ui:Button Command="{Binding DataContext.ApplyGradientPresetCommand, ElementName=SettingsRoot}"
+                                                               CommandParameter="{Binding Id}"
+                                                               Padding="9,5"
+                                                               Margin="0,0,6,6">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Border Width="22"
+                                                                    Height="13"
+                                                                    CornerRadius="3"
+                                                                    Margin="0,0,6,0"
+                                                                    BorderBrush="#55FFFFFF"
+                                                                    BorderThickness="1"
+                                                                    Background="{Binding SwatchBrush}" />
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ui:Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- Angle Slider + Quick Degrees -->
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource App.TextPrimary}" Margin="0,0,10,0">
+                                                <Run Text="{loc:Loc Settings_GradientAngleLabel}" FontWeight="SemiBold" />
+                                                <Run Text=": " />
+                                                <Run Text="{Binding GradientAngle, StringFormat='{}{0:F0}°'}" FontWeight="Bold" Foreground="{DynamicResource App.AccentVividBrush}" />
+                                            </TextBlock>
+                                            <Slider Grid.Column="1"
+                                                    Minimum="0"
+                                                    Maximum="360"
+                                                    TickFrequency="15"
+                                                    IsSnapToTickEnabled="True"
+                                                    VerticalAlignment="Center"
+                                                    Value="{Binding GradientAngle}"
+                                                    Margin="0,0,10,0" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                                <ui:Button Content="0°" Command="{Binding SetGradientAnglePresetCommand}" CommandParameter="0" Padding="7,3" FontSize="11" Margin="0,0,4,0" />
+                                                <ui:Button Content="45°" Command="{Binding SetGradientAnglePresetCommand}" CommandParameter="45" Padding="7,3" FontSize="11" Margin="0,0,4,0" />
+                                                <ui:Button Content="90°" Command="{Binding SetGradientAnglePresetCommand}" CommandParameter="90" Padding="7,3" FontSize="11" Margin="0,0,4,0" />
+                                                <ui:Button Content="135°" Command="{Binding SetGradientAnglePresetCommand}" CommandParameter="135" Padding="7,3" FontSize="11" Margin="0,0,4,0" />
+                                                <ui:Button Content="180°" Command="{Binding SetGradientAnglePresetCommand}" CommandParameter="180" Padding="7,3" FontSize="11" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 4 Distinct Per-Zone Gradient Editors (2x2 Grid) -->
+                                        <UniformGrid Columns="2">
+                                            <!-- Zone 1: Window Background -->
+                                            <Border Background="{DynamicResource App.CardInnerBg}" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,8">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <ui:Button DockPanel.Dock="Right" Content="⇄" Command="{Binding SwapZoneGradientCommand}" CommandParameter="window" Padding="6,2" FontSize="11" ToolTip="Đảo màu" />
+                                                        <TextBlock Text="{loc:Loc Settings_GradientZone_Window}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource App.TextPrimary}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <Border Height="14" CornerRadius="4" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" Background="{Binding WindowGradientPreviewBrush}" Margin="0,0,0,6" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ui:TextBox Grid.Column="0" Text="{Binding WindowGradientStartHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientStartHex}" />
+                                                        <ui:TextBox Grid.Column="2" Text="{Binding WindowGradientEndHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientEndHex}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Zone 2: Tab & Sidebar Region -->
+                                            <Border Background="{DynamicResource App.CardInnerBg}" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="6,0,0,8">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <ui:Button DockPanel.Dock="Right" Content="⇄" Command="{Binding SwapZoneGradientCommand}" CommandParameter="tab" Padding="6,2" FontSize="11" ToolTip="Đảo màu" />
+                                                        <TextBlock Text="{loc:Loc Settings_GradientZone_Tabs}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource App.TextPrimary}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <Border Height="14" CornerRadius="4" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" Background="{Binding TabAreaGradientPreviewBrush}" Margin="0,0,0,6" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ui:TextBox Grid.Column="0" Text="{Binding TabAreaGradientStartHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientStartHex}" />
+                                                        <ui:TextBox Grid.Column="2" Text="{Binding TabAreaGradientEndHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientEndHex}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Zone 3: Title Bar -->
+                                            <Border Background="{DynamicResource App.CardInnerBg}" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <ui:Button DockPanel.Dock="Right" Content="⇄" Command="{Binding SwapZoneGradientCommand}" CommandParameter="title" Padding="6,2" FontSize="11" ToolTip="Đảo màu" />
+                                                        <TextBlock Text="{loc:Loc Settings_GradientZone_TitleBar}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource App.TextPrimary}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <Border Height="14" CornerRadius="4" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" Background="{Binding TitleBarGradientPreviewBrush}" Margin="0,0,0,6" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ui:TextBox Grid.Column="0" Text="{Binding TitleBarGradientStartHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientStartHex}" />
+                                                        <ui:TextBox Grid.Column="2" Text="{Binding TitleBarGradientEndHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientEndHex}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Zone 4: Card & Panel Surface -->
+                                            <Border Background="{DynamicResource App.CardInnerBg}" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="6,0,0,0">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <ui:Button DockPanel.Dock="Right" Content="⇄" Command="{Binding SwapZoneGradientCommand}" CommandParameter="card" Padding="6,2" FontSize="11" ToolTip="Đảo màu" />
+                                                        <TextBlock Text="{loc:Loc Settings_GradientZone_Cards}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource App.TextPrimary}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <Border Height="14" CornerRadius="4" BorderBrush="{DynamicResource App.CardBorder}" BorderThickness="1" Background="{Binding CardGradientPreviewBrush}" Margin="0,0,0,6" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ui:TextBox Grid.Column="0" Text="{Binding CardGradientStartHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientStartHex}" />
+                                                        <ui:TextBox Grid.Column="2" Text="{Binding CardGradientEndHex, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:Loc Settings_GradientEndHex}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 5. Live Speed Chart Style Selector + Preview (5 Styles from V2) -->
                             <Border Style="{StaticResource AppCardStyle}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -2281,8 +2459,42 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Legal & License Documents Viewer (Apache-2.0 Suite — positioned above Technologies overview) -->
+                            <Border Style="{StaticResource AppCardStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="18" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,8,0" />
+                                        <TextBlock Text="{loc:Loc About_LegalHeader}"
+                                                   FontSize="{DynamicResource App.FontSize.Subtitle}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource App.TextPrimary}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <ui:Button Content="{loc:Loc Legal_Tab_Disclaimer}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="DISCLAIMER" Padding="10,4" Margin="0,0,6,6" />
+                                        <ui:Button Content="{loc:Loc Legal_Tab_Privacy}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="PRIVACY" Padding="10,4" Margin="0,0,6,6" />
+                                        <ui:Button Content="{loc:Loc Legal_Tab_License}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="LICENSE" Padding="10,4" Margin="0,0,6,6" />
+                                        <ui:Button Content="{loc:Loc Legal_Tab_Security}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="SECURITY" Padding="10,4" Margin="0,0,6,6" />
+                                        <ui:Button Content="{loc:Loc Legal_Tab_ThirdParty}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="THIRD_PARTY" Padding="10,4" Margin="0,0,6,6" />
+                                        <ui:Button Content="{loc:Loc Legal_Tab_Notice}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="NOTICE" Padding="10,4" Margin="0,0,0,6" />
+                                    </WrapPanel>
+                                    <TextBox Text="{Binding SelectedLegalDocumentContent, Mode=OneWay}"
+                                             IsReadOnly="True"
+                                             FontFamily="Consolas"
+                                             FontSize="11.5"
+                                             Height="190"
+                                             TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto"
+                                             Background="{DynamicResource App.GraphBg}"
+                                             Foreground="{DynamicResource App.TextSecondary}"
+                                             BorderBrush="{DynamicResource App.CardBorder}"
+                                             BorderThickness="1"
+                                             Padding="10" />
+                                </StackPanel>
+                            </Border>
+
                             <!-- Integrated Technologies Overview Card -->
-                            <Border Style="{StaticResource AppCardStyle}">
+                            <Border Style="{StaticResource AppCardStyle}" Margin="0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                         <ui:SymbolIcon Symbol="Sparkle24" FontSize="19" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,8,0" />
@@ -2396,40 +2608,6 @@
                                             </StackPanel>
                                         </Border>
                                     </UniformGrid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Legal & License Documents Viewer (Apache-2.0 Suite) -->
-                            <Border Style="{StaticResource AppCardStyle}" Margin="0,12,0,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="18" Foreground="{DynamicResource App.AccentVividBrush}" Margin="0,0,8,0" />
-                                        <TextBlock Text="{loc:Loc About_LegalHeader}"
-                                                   FontSize="{DynamicResource App.FontSize.Subtitle}"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource App.TextPrimary}"
-                                                   VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <WrapPanel Margin="0,0,0,8">
-                                        <ui:Button Content="{loc:Loc Legal_Tab_Disclaimer}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="DISCLAIMER" Padding="10,4" Margin="0,0,6,6" />
-                                        <ui:Button Content="{loc:Loc Legal_Tab_Privacy}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="PRIVACY" Padding="10,4" Margin="0,0,6,6" />
-                                        <ui:Button Content="{loc:Loc Legal_Tab_License}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="LICENSE" Padding="10,4" Margin="0,0,6,6" />
-                                        <ui:Button Content="{loc:Loc Legal_Tab_Security}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="SECURITY" Padding="10,4" Margin="0,0,6,6" />
-                                        <ui:Button Content="{loc:Loc Legal_Tab_ThirdParty}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="THIRD_PARTY" Padding="10,4" Margin="0,0,6,6" />
-                                        <ui:Button Content="{loc:Loc Legal_Tab_Notice}" Command="{Binding SelectLegalDocumentCommand}" CommandParameter="NOTICE" Padding="10,4" Margin="0,0,0,6" />
-                                    </WrapPanel>
-                                    <TextBox Text="{Binding SelectedLegalDocumentContent, Mode=OneWay}"
-                                             IsReadOnly="True"
-                                             FontFamily="Consolas"
-                                             FontSize="11.5"
-                                             Height="190"
-                                             TextWrapping="Wrap"
-                                             VerticalScrollBarVisibility="Auto"
-                                             Background="{DynamicResource App.GraphBg}"
-                                             Foreground="{DynamicResource App.TextSecondary}"
-                                             BorderBrush="{DynamicResource App.CardBorder}"
-                                             BorderThickness="1"
-                                             Padding="10" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

@@ -1,0 +1,53 @@
+﻿==============================================================================
+JUSTDOWNIT — THÔNG BÁO PHÁP LÝ, QUYỀN RIÊNG TƯ & ĐIỀU KHOẢN SỬ DỤNG
+JUSTDOWNIT — LEGAL DISCLAIMER, PRIVACY NOTICE & ACCEPTABLE USE
+==============================================================================
+
+[TIẾNG VIỆT]
+
+1. Công cụ trung lập & Giấy phép mã nguồn mở (Apache-2.0)
+   JustDownIt là phần mềm quản lý tải xuống mã nguồn mở hoạt động hoàn toàn
+   trên máy tính cá nhân của bạn, được phát hành theo giấy phép Apache-2.0.
+   Ứng dụng không lưu trữ, lập chỉ mục hay cung cấp nội dung bên thứ ba, và
+   không vượt qua các cơ chế bảo vệ bản quyền (DRM).
+
+2. Trách nhiệm của người dùng
+   Bạn hoàn toàn chịu trách nhiệm đảm bảo có quyền hợp pháp khi tải xuống,
+   lưu trữ hoặc chuyển đổi bất kỳ tệp tin nào và tuân thủ luật bản quyền cũng
+   như điều khoản dịch vụ của nguồn tải.
+
+3. Quyền riêng tư (100% cục bộ — Không thu thập dữ liệu)
+   - Không telemetry, không theo dõi, không tài khoản đám mây.
+   - Mọi lịch sử tải, cài đặt và hàng đợi chỉ lưu cục bộ trên máy của bạn.
+   - Thông tin nhạy cảm (cookie, proxy, API key) được mã hóa bằng Windows DPAPI.
+
+4. Công cụ bên thứ ba tùy chọn
+   yt-dlp và FFmpeg KHÔNG được đóng gói sẵn trong bộ cài; ứng dụng chỉ tải về
+   khi bạn chủ động yêu cầu trong Cài đặt.
+
+------------------------------------------------------------------------------
+
+[ENGLISH]
+
+1. Neutral Utility & Open-Source License (Apache-2.0)
+   JustDownIt is an open-source, client-side download manager distributed under
+   the Apache License, Version 2.0. It does not host, index, or distribute any
+   third-party content and does not circumvent Digital Rights Management (DRM).
+
+2. User Responsibility
+   You are solely responsible for ensuring you possess the legal right or
+   permission to download, store, or convert any content and for complying with
+   applicable copyright laws and source Terms of Service.
+
+3. Privacy (100% Local — Zero Telemetry)
+   - Zero telemetry, zero analytics, zero cloud accounts.
+   - All history, queues, and preferences remain strictly on your device.
+   - Sensitive credentials are encrypted locally via Windows DPAPI.
+
+4. Optional Third-Party Tools
+   yt-dlp and FFmpeg are NOT bundled in this installer and are only downloaded
+   upon explicit user action in Settings.
+
+Full legal documents (LICENSE, NOTICE, DISCLAIMER.md, PRIVACY.md, SECURITY.md,
+THIRD_PARTY_NOTICES.md) are installed inside the application folder and can be
+reviewed at any time under Settings -> About.

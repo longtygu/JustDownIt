@@ -9,7 +9,7 @@
   </p>
   <p>
     <a href="https://github.com/longtygu/JustDownIt/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v0.4.0-16A34A?style=for-the-badge" alt="Release v0.4.0" />
+      <img src="https://img.shields.io/badge/Release-v0.4.1-16A34A?style=for-the-badge" alt="Release v0.4.1" />
     </a>
     <img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge" alt=".NET 8.0" />
     <img src="https://img.shields.io/badge/License-Apache--2.0-2563EB?style=for-the-badge" alt="Apache-2.0 License" />
@@ -19,7 +19,7 @@
   <p>
     <a href="#-tiếng-việt">🇻🇳 Tiếng Việt</a> •
     <a href="#-english">🇬🇧 English</a> •
-    <a href="https://github.com/longtygu/JustDownIt/releases/latest">⬇️ Download v0.4.0</a>
+    <a href="https://github.com/longtygu/JustDownIt/releases/latest">⬇️ Download v0.4.1</a>
   </p>
 </div>
 
@@ -74,7 +74,7 @@ Chuyển nhanh ngay trên thanh trạng thái cửa sổ chính, cửa sổ Cài
 - **Thanh công cụ khoa học:** Nhóm điều khiển màu sắc trực quan (**Tiếp tục** xanh lá / **Tạm dừng** cam / **Dừng tất cả** đỏ), ô **Tìm kiếm** mở rộng linh hoạt ở giữa và cụm **Hàng đợi – Quy tắc – Cài đặt** gọn gàng ngoài cùng bên phải.
 - **Phân đoạn động 2 chế độ:** Bấm vào từng hàng để mở khay phân đoạn, chuyển đổi 1 chạm giữa **Kiểu chi tiết** (từng ô phân đoạn + `%`) và **Kiểu rút gọn** (1 thanh ngang xanh lá chia đoạn trực quan) kèm nút dẹt thu gọn khay.
 - **Khu vực giám sát trực tiếp & 5 phong cách biểu đồ (Speed Chart Styles):** Biểu đồ thông lượng độ tương phản cao với **5 kiểu hiển thị** (`Smooth Wave`, `Windows Task Manager 10×4`, `Bar Histogram`, `Minimal Line`, `CRT Oscilloscope`) áp dụng đồng bộ cho màn hình chính, trình trích xuất media, sóng cập nhật và **bảng giám sát tài nguyên 2×2 kiểu Task Manager** (CPU App/System, RAM, Disk I/O, Network) trong *Cài đặt → Nhật ký & Sửa lỗi*.
-- **Theme & OS Skin Studio (31 Chủ đề + Giả lập Chrome hệ điều hành + Mẫu xem thử trực tiếp):** ComboBox chọn nhanh **15 giao diện OS** (**Apple Liquid Glass**, **Windows XP Luna Blue / Olive / Royale**, **Windows 7 Aero Glass**, **Windows 8 Metro `0px`**, **Windows 10 Fluent Classic**, **Windows 98 Classic 3D**, **macOS Aqua & Graphite**, **Kali Linux XFCE**, **GNOME Adwaita**, **KDE Breeze**, **Ubuntu Yaru**, **Windows 11 Fluent**) + **16 phong cách hiện đại & lập trình** (`Braun Tactile`, `Indigo Bento`, `Cyan Outline`, `Plum Sunset`, `Obsidian Cobalt`, `Orchid Slate`, `Nord`, `Dracula`, `Catppuccin`, `Tokyo Night`, `Gruvbox`, `Solarized`, `Cyberpunk`…), hỗ trợ 7 ngôn ngữ (`VI/EN/RU/JA/KO/TH/DE`), tùy biến Hex và nhập **JSON / Base16 `.yaml` / pywal `colors.json`**.
+- **Theme & OS Skin Studio (31 Chủ đề + Phối màu Gradient theo vùng + Mẫu xem thử trực tiếp):** ComboBox chọn nhanh **15 giao diện OS** (**Apple Liquid Glass**, **Windows XP Luna Blue / Olive / Royale**, **Windows 7 Aero Glass**, **Windows 8 Metro `0px`**, **Windows 10 Fluent Classic**, **Windows 98 Classic 3D**, **macOS Aqua & Graphite**, **Kali Linux XFCE**, **GNOME Adwaita**, **KDE Breeze**, **Ubuntu Yaru**, **Windows 11 Fluent**) + **16 phong cách hiện đại & lập trình** (`Braun Tactile`, `Indigo Bento`, `Cyan Outline`, `Plum Sunset`, `Obsidian Cobalt`, `Orchid Slate`, `Nord`, `Dracula`, `Catppuccin`, `Tokyo Night`, `Gruvbox`, `Solarized`, `Cyberpunk`…), kèm **Gradient Color Studio** tùy biến chuyển sắc riêng cho từng vùng (Nền cửa sổ, Vùng Tab/Sidebar, Thanh tiêu đề, Thẻ nội dung) với 8 preset 1 chạm và góc `0°–360°`, hỗ trợ 7 ngôn ngữ (`VI/EN/RU/JA/KO/TH/DE`), tùy biến Hex và nhập **JSON / Base16 `.yaml` / pywal `colors.json`**.
 - **Chuyển đổi định dạng & Nén mục tiêu 2-Pass (FFmpeg Converter & Shrink-to-Size):** Cửa sổ chuyển đổi riêng hỗ trợ cả đổi định dạng chi tiết lẫn **nén 2-Pass H.264 / CBR MP3 theo dung lượng mục tiêu** (`10 MB`, `16 MB`, `25 MB`, `50 MB` hoặc tùy chỉnh MB) kèm dự báo chất lượng trước khi nén.
 - **Xem trước trực tiếp & Quét Windows Defender theo yêu cầu (`TaskDetails`):** Xem trước ảnh không khóa tệp, đoạn văn bản UTF-8 (`≤ 32 KB`), metadata media qua FFmpeg và nút quét nhanh 1 chạm bằng Windows Defender (`MpCmdRun.exe`).
 - **Bộ tài liệu Pháp lý & Minh bạch (Apache-2.0):** Đi kèm đầy đủ `LICENSE`, `NOTICE`, `DISCLAIMER.md`, `PRIVACY.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, hộp thoại xác nhận lần đầu và trình đọc ngay trong *Cài đặt → Giới thiệu*.
@@ -182,7 +182,7 @@ flowchart LR
 | **Hậu kỳ & Nén** | `SharpCompress 1.0`, Windows Defender `MpCmdRun.exe` | Giải nén `.zip/.rar/.7z` chống Zip Slip/Zip Bomb, quét virus tự động |
 | **Bảo mật & Log** | `Windows DPAPI (ProtectedData)`, `Serilog 4.4` (Rolling Daily Logs) | Mã hóa cookie/proxy/mật khẩu tại chỗ theo tài khoản Windows, ghi log gọn nhẹ |
 | **Remote Web UI, Aria2 & MCP** | `ASP.NET Core Kestrel` + `SignalR` + `/jsonrpc` + `/mcp` | Điều khiển từ xa qua LAN, tương thích Aria2 JSON-RPC và MCP Server cho AI Agents |
-| **Đóng gói & Kiểm thử** | **Inno Setup 6** (`LZMA2 Ultra64` solid), **xUnit** (`197/197` automated tests) | Bộ cài nhẹ, kiểm thử tự động Core, Chaos Lab, Fuzz parsers, OS Theme Studio, Telemetry, Shrink-to-Size, IPC, UI STA & Updater |
+| **Đóng gói & Kiểm thử** | **Inno Setup 6** (`LZMA2 Ultra64` solid), **xUnit** (`200/200` automated tests) | Bộ cài nhẹ (kèm trang Apache-2.0 & Thông báo pháp lý), kiểm thử tự động Core, Chaos Lab, Fuzz parsers, OS Theme & Gradient Studio, Telemetry, Shrink-to-Size, IPC, UI STA & Updater |
 
 ---
 
@@ -190,8 +190,8 @@ flowchart LR
 
 Chọn 1 trong 2 gói tại [**GitHub Releases**](https://github.com/longtygu/JustDownIt/releases/latest) *(cả 2 đều tích hợp sẵn .NET 8 Runtime, không cần cài thêm thành phần phụ)*:
 
-- **Bản cài đặt nhẹ (Khuyên dùng):** Tải **`JustDownIt-0.4.0-win-x64-setup.exe`** (`~69 MB`, nén `LZMA2 Ultra` bằng Inno Setup 6) → chạy cài đặt nhanh, tự tạo shortcut Desktop/Start Menu, hỗ trợ cài cho riêng user (không cần Admin) hoặc toàn máy (`Program Files`).
-- **Bản Portable:** Tải **`JustDownIt-0.4.0-win-x64-portable.zip`** (`~98 MB`) → giải nén vào thư mục bất kỳ → chạy **`JustDownIt.exe`**.
+- **Bản cài đặt nhẹ (Khuyên dùng):** Tải **`JustDownIt-0.4.1-win-x64-setup.exe`** (`~87 MB`, nén `LZMA2 Ultra` bằng Inno Setup 6) → chạy cài đặt nhanh, tự tạo shortcut Desktop/Start Menu, hỗ trợ cài cho riêng user (không cần Admin) hoặc toàn máy (`Program Files`).
+- **Bản Portable:** Tải **`JustDownIt-0.4.1-win-x64-portable.zip`** (`~122 MB`) → giải nén vào thư mục bất kỳ → chạy **`JustDownIt.exe`**.
 - **Cài Tiện ích trình duyệt (1 chạm):**
   1. Mở **JustDownIt → Cài đặt → Trình duyệt & Web UI → Tự dò & Cài đặt tự động**.
   2. Nếu trình duyệt chưa cài Extension lần đầu, app sẽ mở sẵn trang quản lý Extension và thư mục `extension/` → bật **Developer mode** → bấm **Load unpacked** → chọn thư mục `extension/`.
@@ -247,7 +247,7 @@ JustDownIt/ (Portable)  hoặc  %LOCALAPPDATA%\JustDownIt\ (khi cài vào Progra
 - Do ứng dụng mã nguồn mở chưa mua chứng chỉ ký số thương mại (Code Signing Certificate), Windows SmartScreen có thể hiện thông báo *"Windows protected your PC"*.
 - Bạn có thể tự đối chiếu mã toàn vẹn **SHA-256** với tệp `SHA256SUMS.txt` trên GitHub Releases bằng PowerShell:
   ```powershell
-  Get-FileHash .\JustDownIt-0.4.0-win-x64-setup.exe -Algorithm SHA256
+  Get-FileHash .\JustDownIt-0.4.1-win-x64-setup.exe -Algorithm SHA256
   ```
 - Sau khi xác nhận khớp mã băm, bấm **More info → Run anyway** để cài đặt bình thường.
 
@@ -302,8 +302,8 @@ JustDownIt/ (Portable)  hoặc  %LOCALAPPDATA%\JustDownIt\ (khi cài vào Progra
 
 Choose either self-contained package from [**GitHub Releases**](https://github.com/longtygu/JustDownIt/releases/latest) *(no external `.NET` runtime required)*:
 
-- **Lightweight Installer (Recommended):** Download **`JustDownIt-0.4.0-win-x64-setup.exe`** (`~69 MB`, LZMA2 Ultra via Inno Setup 6) for one-click installation with Desktop/Start Menu shortcuts and per-user or system-wide (`Program Files`) support.
-- **Portable ZIP:** Download **`JustDownIt-0.4.0-win-x64-portable.zip`** (`~98 MB`), extract anywhere, and launch **`JustDownIt.exe`**.
+- **Lightweight Installer (Recommended):** Download **`JustDownIt-0.4.1-win-x64-setup.exe`** (`~87 MB`, LZMA2 Ultra via Inno Setup 6) for one-click installation with Desktop/Start Menu shortcuts and per-user or system-wide (`Program Files`) support.
+- **Portable ZIP:** Download **`JustDownIt-0.4.1-win-x64-portable.zip`** (`~122 MB`), extract anywhere, and launch **`JustDownIt.exe`**.
 - **Browser Extension:** Open **Settings → Browser & Web UI → Auto-Detect & Install**.
 
 ### Common Troubleshooting
@@ -319,12 +319,12 @@ Choose either self-contained package from [**GitHub Releases**](https://github.c
 ### Build & Package from Source
 
 ```powershell
-# Build & run all 197 automated tests (Debug / Release)
+# Build & run all 200 automated tests (Debug / Release)
 dotnet build JustDownIt.sln -c Release
 dotnet test JustDownIt.sln -c Release --no-build
 
 # Build lightweight Inno Setup 6 installer (requires ISCC.exe)
-ISCC.exe /DAppVersion=0.4.0 /DSourceDir=artifacts\publish\win-x64 /DOutputDir=artifacts\release installer\JustDownIt.iss
+ISCC.exe /DAppVersion=0.4.1 /DSourceDir=artifacts\publish\win-x64 /DOutputDir=artifacts\release installer\JustDownIt.iss
 ```
 
 ---

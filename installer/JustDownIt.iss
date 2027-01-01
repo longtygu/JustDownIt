@@ -3,7 +3,7 @@
 ; optional Windows autostart, browser extension payload, and seamless in-place upgrades.
 
 #ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.4.1"
 #endif
 
 #ifndef SourceDir
@@ -41,6 +41,8 @@ SolidCompression=yes
 LZMAUseSeparateProcess=yes
 LZMANumBlockThreads=4
 WizardStyle=modern
+LicenseFile=..\LICENSE
+InfoBeforeFile=INSTALLER_LEGAL_NOTICE.txt
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041

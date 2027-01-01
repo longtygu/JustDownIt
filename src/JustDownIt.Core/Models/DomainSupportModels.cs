@@ -227,6 +227,19 @@ public sealed class PortableSettings
     public bool ShowSpeedGraphInInspector { get; set; } = true;
     public string ChartStyle { get; set; } = "SmoothWave";
     public bool LegalNoticeAccepted { get; set; }
+
+    // Per-zone Gradient Color Studio (Window Background, Tab/Sidebar Rail, Title Bar, Cards)
+    public bool EnableGradientStudio { get; set; }
+    public string GradientPreset { get; set; } = "None";
+    public double GradientAngle { get; set; } = 135.0;
+    public string WindowGradientStartHex { get; set; } = string.Empty;
+    public string WindowGradientEndHex { get; set; } = string.Empty;
+    public string TabAreaGradientStartHex { get; set; } = string.Empty;
+    public string TabAreaGradientEndHex { get; set; } = string.Empty;
+    public string TitleBarGradientStartHex { get; set; } = string.Empty;
+    public string TitleBarGradientEndHex { get; set; } = string.Empty;
+    public string CardGradientStartHex { get; set; } = string.Empty;
+    public string CardGradientEndHex { get; set; } = string.Empty;
     public bool EnableMiniWidget { get; set; } = true;
     public bool EnableDropZone { get; set; }
     public bool EnableClipboardMonitor { get; set; } = true;

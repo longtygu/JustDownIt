@@ -713,6 +713,20 @@ public sealed class LocalizationManager : ILocalizationService
         ["Shrink_Hint"] = "Automatically calculates optimal video/audio bitrate and resolution scaling to fit cleanly under Discord, WhatsApp, Email, or custom MB limits.",
         ["Shrink_CustomTargetLabel"] = "Target Maximum File Size (MB)",
 
+        // Per-Zone Gradient Color Studio
+        ["Settings_GradientHeader"] = "Per-Zone Gradient Color Studio",
+        ["Settings_GradientToggle"] = "Enable custom per-zone gradient blending",
+        ["Settings_GradientHint"] = "Customize distinct gradient transitions for the Window Background, Tab/Sidebar Rail, Title Bar, and Content Cards with live preview.",
+        ["Settings_GradientPresetsLabel"] = "Quick Multi-Zone Gradient Presets",
+        ["Settings_GradientAngleLabel"] = "Gradient Angle",
+        ["Settings_GradientZone_Window"] = "Window Background",
+        ["Settings_GradientZone_Tabs"] = "Tab & Sidebar Region",
+        ["Settings_GradientZone_TitleBar"] = "Title Bar",
+        ["Settings_GradientZone_Cards"] = "Cards & Panels",
+        ["Settings_GradientStartHex"] = "Start #Hex",
+        ["Settings_GradientEndHex"] = "End #Hex",
+        ["Settings_GradientResetBtn"] = "Reset Gradient",
+
         ["Power_Title"] = "Scheduled Power Action",
         ["Power_RunNow"] = "Run Now",
 
@@ -1287,6 +1301,20 @@ public sealed class LocalizationManager : ILocalizationService
         ["Shrink_Header"] = "Nén tệp theo dung lượng mục tiêu (FFmpeg 2-Pass)",
         ["Shrink_Hint"] = "Tự động tính bitrate video/âm thanh và tỷ lệ độ phân giải tối ưu để tệp nằm gọn dưới giới hạn Discord, WhatsApp, Email hoặc mức MB tùy chỉnh.",
         ["Shrink_CustomTargetLabel"] = "Dung lượng tối đa mong muốn (MB)",
+
+        // Per-Zone Gradient Color Studio
+        ["Settings_GradientHeader"] = "Phối màu Gradient theo từng vùng giao diện",
+        ["Settings_GradientToggle"] = "Bật phối màu chuyển sắc Gradient tùy chỉnh theo vùng",
+        ["Settings_GradientHint"] = "Tùy chỉnh màu chuyển sắc riêng biệt cho Nền cửa sổ, Vùng Tab/Thanh điều hướng, Thanh tiêu đề và Thẻ nội dung (xem trước tức thì).",
+        ["Settings_GradientPresetsLabel"] = "Bộ phối màu Gradient dựng sẵn (chọn 1 chạm)",
+        ["Settings_GradientAngleLabel"] = "Góc chuyển sắc",
+        ["Settings_GradientZone_Window"] = "Nền cửa sổ chính",
+        ["Settings_GradientZone_Tabs"] = "Vùng Tab & Thanh điều hướng",
+        ["Settings_GradientZone_TitleBar"] = "Thanh tiêu đề (Title Bar)",
+        ["Settings_GradientZone_Cards"] = "Thẻ nội dung & Bảng",
+        ["Settings_GradientStartHex"] = "Màu đầu #Hex",
+        ["Settings_GradientEndHex"] = "Màu cuối #Hex",
+        ["Settings_GradientResetBtn"] = "Tắt & đặt lại",
 
         ["Power_Title"] = "Hành động nguồn theo lịch",
         ["Power_RunNow"] = "Thực thi ngay",
